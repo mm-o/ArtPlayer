@@ -46,6 +46,9 @@ function getActionDetail(art, type, detail = {}) {
 export default function actionMix(art) {
     let loopSegment = null;
     let pendingLoopStart = null;
+    let loopDone = 0;
+    let endingSkipped = false;
+    let openingApplied = false;
 
     def(art, 'timestampOffset', {
         get() {
@@ -112,6 +115,7 @@ export default function actionMix(art) {
                 start: nextStart,
                 end: nextEnd,
             };
+            loopDone = 0;
             getAdjustState(art).loopSegment = loopSegment;
             pendingLoopStart = null;
             if (seek) {
@@ -126,6 +130,7 @@ export default function actionMix(art) {
     def(art, 'clearLoopSegment', {
         value() {
             loopSegment = null;
+            loopDone = 0;
             getAdjustState(art).loopSegment = null;
             pendingLoopStart = null;
             art.emit('loopSegment:change', null);
@@ -189,8 +194,42 @@ export default function actionMix(art) {
         },
     });
 
+    const resetMediaPlayback = () => {
+        loopDone = 0;
+        endingSkipped = false;
+        openingApplied = false;
+    };
+    art.on('media:change', resetMediaPlayback);
+    art.on('restart', resetMediaPlayback);
+
+    art.on('video:loadedmetadata', () => {
+        const skipOpening = Math.max(0, getNumber(art.option.skipOpening));
+        if (openingApplied || !skipOpening || loopSegment) return;
+        const duration = getNumber(art.duration);
+        if (duration > skipOpening + 1 && art.currentTime < 1) {
+            openingApplied = true;
+            art.currentTime = skipOpening;
+        }
+    });
+
     art.on('video:timeupdate', () => {
-        if (!loopSegment || art.currentTime < loopSegment.end) return;
-        art.currentTime = loopSegment.start;
+        if (loopSegment && art.currentTime >= loopSegment.end) {
+            const limit = Math.max(0, getNumber(art.option.loopCount));
+            if (limit > 0 && ++loopDone >= limit) {
+                art.clearLoopSegment();
+                if (art.option.pauseAfterLoop) art.pause();
+                return;
+            }
+            art.currentTime = loopSegment.start;
+            return;
+        }
+        if (loopSegment || endingSkipped) return;
+        const skipEnding = Math.max(0, getNumber(art.option.skipEnding));
+        const duration = getNumber(art.duration);
+        if (skipEnding > 0 && duration > skipEnding + 1 && art.currentTime >= duration - skipEnding) {
+            endingSkipped = true;
+            art.pause();
+            art.emit('ended');
+        }
     });
 }

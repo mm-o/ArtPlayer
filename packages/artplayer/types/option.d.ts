@@ -98,6 +98,11 @@ export type Option = {
     isLive?: boolean;
 
     /**
+     * Maximum volume multiplier
+     */
+    volumeMax?: number;
+
+    /**
      * Whether video muted
      */
     muted?: boolean;
@@ -123,6 +128,36 @@ export type Option = {
     loop?: boolean;
 
     /**
+     * Loop segment repeat count (0 = infinite)
+     */
+    loopCount?: number;
+
+    /**
+     * Pause playback after loop segment finishes
+     */
+    pauseAfterLoop?: boolean;
+
+    /**
+     * Auto skip opening seconds (0 = disabled)
+     */
+    skipOpening?: number;
+
+    /**
+     * Auto skip ending seconds (0 = disabled)
+     */
+    skipEnding?: number;
+
+    /**
+     * Native playlist play mode
+     */
+    playMode?: '' | 'list' | 'single' | 'shuffle' | 'stop';
+
+    /**
+     * Keep controls visible when not in fullscreen
+     */
+    pinControls?: boolean;
+
+    /**
      * Whether show video flip button
      */
     flip?: boolean;
@@ -131,6 +166,16 @@ export type Option = {
      * Whether show video playback rate button
      */
     playbackRate?: boolean;
+
+    /**
+     * Custom playback rate list
+     */
+    playbackRates?: number[];
+
+    /**
+     * Default playback rate
+     */
+    defaultPlaybackRate?: number;
 
     /**
      * Whether show video aspect ratio button

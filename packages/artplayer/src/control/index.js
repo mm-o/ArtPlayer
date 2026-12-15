@@ -60,6 +60,7 @@ export default class Control extends Component {
 
         art.on('video:timeupdate', () => {
             if (
+                !(art.option.pinControls && !art.fullscreen) &&
                 !art.setting.show &&
                 !this.isHover &&
                 !art.isInput &&
@@ -69,6 +70,27 @@ export default class Control extends Component {
             ) {
                 this.show = false;
             }
+        });
+
+        art.on('fullscreen', (state) => {
+            if (!state && art.option.pinControls) {
+                this.show = true;
+                this.timer = Date.now();
+            }
+        });
+
+        def(art, 'pinControls', {
+            get: () => !!art.option.pinControls,
+            set: (value) => {
+                const next = !!value;
+                if (art.option.pinControls === next) return;
+                art.option.pinControls = next;
+                if (next && !art.fullscreen) {
+                    this.show = true;
+                    this.timer = Date.now();
+                }
+                art.emit('pinControls', next);
+            },
         });
 
         art.on('control', (state) => {

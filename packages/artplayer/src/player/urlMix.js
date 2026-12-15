@@ -27,7 +27,16 @@ export default function urlMix(art) {
                 if (typeName && typeCallback) {
                     await sleep();
                     art.loading.show = true;
-                    typeCallback.call(art, $video, newUrl, art);
+                    const cleanup = typeCallback.call(art, $video, newUrl, art);
+                    if (typeof cleanup === 'function') {
+                        art._customCleanup = cleanup;
+                    } else if (cleanup && typeof cleanup.then === 'function') {
+                        cleanup.then((fn) => {
+                            if (typeof fn !== 'function') return;
+                            if (art.isDestroy || art.option.url !== newUrl) fn();
+                            else art._customCleanup = fn;
+                        });
+                    }
                 } else {
                     URL.revokeObjectURL(oldUrl);
                     $video.src = newUrl;

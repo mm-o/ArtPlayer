@@ -10,10 +10,10 @@ export default function pip(option) {
             append($control, icons.pip);
 
             proxy($control, 'click', () => {
-                art.pip = !art.pip;
+                art.mini = !art.mini;
             });
 
-            art.on('pip', (value) => {
+            art.on('mini', (value) => {
                 tooltip($control, i18n.get(value ? 'Exit PIP Mode' : 'PIP Mode'));
             });
         },

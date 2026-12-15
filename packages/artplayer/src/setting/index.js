@@ -48,6 +48,71 @@ function toolbarControls(art) {
     };
 }
 
+function playModeSetting(art) {
+    const { i18n, icons, constructor } = art;
+    const modes = [
+        ['list', 'List Loop'],
+        ['single', 'Single Loop'],
+        ['shuffle', 'Shuffle'],
+        ['stop', 'Stop After End'],
+    ];
+    const getLabel = (mode) => i18n.get((modes.find(([value]) => value === mode) || modes[0])[1]);
+    const sync = () => {
+        const target = art.setting.find(`play-mode-${art.playMode}`);
+        if (target) art.setting.check(target);
+    };
+
+    return {
+        width: constructor.SETTING_ITEM_WIDTH,
+        name: 'play-mode',
+        html: i18n.get('Play Mode'),
+        tooltip: getLabel(art.playMode),
+        icon: icons.config,
+        selector: modes.map(([value, label]) => ({
+            value,
+            name: `play-mode-${value}`,
+            default: value === art.playMode,
+            html: i18n.get(label),
+        })),
+        onSelect(item) {
+            art.playMode = item.value;
+            return item.html;
+        },
+        mounted: () => {
+            sync();
+            art.on('playMode', () => sync());
+        },
+    };
+}
+
+function pinControlsSetting(art) {
+    const { i18n, icons, constructor } = art;
+    const getTip = (pinned) => i18n.get(pinned ? 'Controls Always Visible' : 'Auto Hide Controls');
+
+    return {
+        width: constructor.SETTING_ITEM_WIDTH,
+        name: 'pin-controls',
+        html: i18n.get('Pin Controls'),
+        tooltip: getTip(art.pinControls),
+        icon: icons.config,
+        switch: art.pinControls,
+        onSwitch(item) {
+            const next = !item.switch;
+            art.pinControls = next;
+            item.tooltip = getTip(next);
+            return next;
+        },
+        mounted: () => {
+            art.on('pinControls', (pinned) => {
+                const target = art.setting.find('pin-controls');
+                if (!target) return;
+                if (target.switch !== pinned) target.switch = pinned;
+                target.tooltip = getTip(pinned);
+            });
+        },
+    };
+}
+
 export default class Setting extends Component {
     constructor(art) {
         super(art);
@@ -117,6 +182,14 @@ export default class Setting extends Component {
 
         if (option.flip) {
             result.push(flip(this.art));
+        }
+
+        if (option.playMode) {
+            result.push(playModeSetting(this.art));
+        }
+
+        if (option.setting) {
+            result.push(pinControlsSetting(this.art));
         }
 
         if (option.setting && this.art.controls?.pinItems?.length) {

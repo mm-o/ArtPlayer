@@ -97,10 +97,13 @@ function updateItems(playlist) {
     playlist.items = uniqueItems([...groupItems, ...getTreeItems(playlist), ...(playlist._items || [])]);
 }
 
+const PLAY_MODES = ['list', 'single', 'shuffle', 'stop'];
+
 export default function playlistMix(art) {
     let playlist = normalizePlaylist();
     let playlistIndex = -1;
     let page = 'playlist';
+    let playMode = PLAY_MODES.includes(art.option.playMode) ? art.option.playMode : '';
 
     function render() {
         if (art.template?.$playlist) {
@@ -205,16 +208,72 @@ export default function playlistMix(art) {
         },
     });
 
+    def(art, 'playMode', {
+        get() {
+            return playMode;
+        },
+        set(value) {
+            const next = PLAY_MODES.includes(value) ? value : '';
+            if (playMode === next) return;
+            playMode = next;
+            art.option.playMode = next;
+            if (next) {
+                const single = next === 'single';
+                art.option.loop = single;
+                if (art.video) art.video.loop = single;
+            }
+            art.emit('playMode', next);
+        },
+    });
+
+    if (playMode) {
+        const single = playMode === 'single';
+        art.option.loop = single;
+        if (art.video) art.video.loop = single;
+    }
+
     def(art, 'playlistNext', {
         value() {
-            return playItem(setCurrent(playlistIndex + 1));
+            const total = playlist.items.length;
+            if (!total) return null;
+            return playItem(setCurrent((playlistIndex + 1 + total) % total));
         },
     });
 
     def(art, 'playlistPrev', {
         value() {
-            return playItem(setCurrent(playlistIndex - 1));
+            const total = playlist.items.length;
+            if (!total) return null;
+            return playItem(setCurrent((playlistIndex - 1 + total) % total));
         },
+    });
+
+    def(art, 'playlistShuffle', {
+        value() {
+            const total = playlist.items.length;
+            if (!total) return null;
+            if (total === 1) return playItem(setCurrent(0));
+            let next = Math.floor(Math.random() * (total - 1));
+            if (next >= playlistIndex && playlistIndex >= 0) next += 1;
+            return playItem(setCurrent(next));
+        },
+    });
+
+    art.on('ended', () => {
+        if (!playMode || playMode === 'stop') return;
+        if (playMode === 'single') {
+            if (!art.playing) {
+                art.currentTime = 0;
+                art.play();
+            }
+            return;
+        }
+        if (!playlist.items.length) return;
+        if (playMode === 'shuffle') {
+            art.playlistShuffle();
+        } else if (playMode === 'list') {
+            art.playlistNext();
+        }
     });
 
     def(art, 'playlistGetItem', {

@@ -98,6 +98,10 @@ export declare class Player {
     readonly playlist: ArtplayerPlaylist & { items: ArtplayerMedia[] };
     readonly playlistIndex: number;
     readonly currentPlaylistItem: ArtplayerMedia | null;
+    get playMode(): '' | 'list' | 'single' | 'shuffle' | 'stop';
+    set playMode(value: '' | 'list' | 'single' | 'shuffle' | 'stop');
+    get pinControls(): boolean;
+    set pinControls(value: boolean);
     get playlistShow(): boolean;
     set playlistShow(value: boolean);
     getCurrentMedia(): ArtplayerMedia | null;
@@ -147,6 +151,7 @@ export declare class Player {
     playlistPlay(id?: string): Promise<ArtplayerMedia | null>;
     playlistNext(): Promise<ArtplayerMedia | null>;
     playlistPrev(): Promise<ArtplayerMedia | null>;
+    playlistShuffle(): Promise<ArtplayerMedia | null>;
     playlistGetItem(id: string): ArtplayerMedia | null;
     playlistGetNode(id: string): ArtplayerPlaylistNode | null;
     playlistExpandNode(id: string, expanded?: boolean): Promise<ArtplayerPlaylistNode | null>;

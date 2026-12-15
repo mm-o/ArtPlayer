@@ -157,7 +157,18 @@ declare class Artplayer extends Player {
 
     readonly layers: Record<string, HTMLElement> & Component;
 
-    readonly controls: Record<string, HTMLElement> & Component;
+    readonly controls: Record<string, HTMLElement> & Component & {
+        addPinned(name: string, label: string, option: Record<string, any> | ((art: Artplayer) => Record<string, any>)): unknown;
+        removePinned(name: string): void;
+        isPinned(name: string): boolean;
+        setPinned(name: string, value: boolean): boolean;
+        pinOptions: Map<string, { click?: (_: unknown, event: MouseEvent) => void; [key: string]: any }>;
+    };
+
+    readonly adjust: {
+        open(mode: string): void;
+        close(): void;
+    };
 
     readonly contextmenu: Record<string, HTMLElement> & Component;
 

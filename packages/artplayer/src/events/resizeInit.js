@@ -17,4 +17,9 @@ export default function resizeInit(art, events) {
     if (screen && screen.orientation && screen.orientation.onchange) {
         events.proxy(screen.orientation, 'change', () => resizeFn());
     }
+    if (typeof ResizeObserver !== 'undefined' && art.template?.$container) {
+        const observer = new ResizeObserver(() => resizeFn());
+        observer.observe(art.template.$container);
+        art.once('destroy', () => observer.disconnect());
+    }
 }

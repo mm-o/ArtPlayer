@@ -13,6 +13,13 @@ export function getAdapter(type) {
 }
 
 export function destroyAdapter(art) {
+    if (typeof art._customCleanup === 'function') {
+        try {
+            art._customCleanup();
+        } catch {}
+        delete art._customCleanup;
+    }
+
     if (art.hls) {
         art.hls.destroy?.();
         delete art.hls;

@@ -4,8 +4,9 @@ export default function durationMix(art) {
     def(art, 'duration', {
         get: () => {
             const { duration } = art.template.$video;
-            if (duration === Infinity) return 0;
-            return duration || 0;
+            if (Number.isFinite(duration) && duration > 0) return duration;
+            const fallback = Number(art.currentMedia?.duration);
+            return Number.isFinite(fallback) && fallback > 0 ? fallback : 0;
         },
     });
 }
