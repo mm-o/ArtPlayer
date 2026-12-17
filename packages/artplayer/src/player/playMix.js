@@ -11,6 +11,11 @@ export default function playMix(art) {
 
     def(art, 'play', {
         value: async function () {
+            if (art.isEmbed) {
+                const result = await art.embed.play();
+                art.emit('play');
+                return result;
+            }
             const result = await $video.play();
             notice.show = i18n.get('Play');
             art.emit('play');

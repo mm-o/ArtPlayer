@@ -1,3 +1,4 @@
+import embedMix from './embedMix';
 import urlMix from './urlMix';
 import attrMix from './attrMix';
 import playMix from './playMix';
@@ -41,6 +42,7 @@ import eventInit from './eventInit';
 
 export default class Player {
     constructor(art) {
+        embedMix(art);
         urlMix(art);
         attrMix(art);
         playMix(art);

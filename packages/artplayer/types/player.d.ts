@@ -92,6 +92,17 @@ export declare class Player {
     get thumbnails(): Thumbnails;
     set thumbnails(thumbnails: Thumbnails | string);
     readonly currentMedia: ArtplayerMedia | null;
+    readonly isEmbed: boolean;
+    readonly embed: {
+        readonly mode: '' | 'webview' | 'iframe';
+        readonly url: string;
+        readonly currentTime: number;
+        readonly duration: number;
+        readonly playing: boolean;
+        load(url: string, mode?: 'webview' | 'iframe'): void;
+        clear(): void;
+        rememberTime(): void;
+    };
     createSourceBrowser(option: Record<string, any>): Record<string, any>;
     readonly audioTracks: ArtplayerMediaAudioTrack[];
     readonly loopSegment: LoopSegment | null;

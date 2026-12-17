@@ -36,11 +36,15 @@ export default function volumeMix(art) {
     }
 
     def(art, 'volume', {
-        get: () => volume || $video.volume || 0,
+        get: () => (art.isEmbed ? art.embed.volume : volume || $video.volume || 0),
         set: (percentage) => {
             volume = clamp(Number(percentage) || 0, 0, getMax());
-            $video.volume = clamp(volume, 0, 1);
-            boost(volume);
+            if (art.isEmbed) {
+                art.embed.setVolume(clamp(volume, 0, 1));
+            } else {
+                $video.volume = clamp(volume, 0, 1);
+                boost(volume);
+            }
             notice.show = `${i18n.get('Volume')}: ${parseInt(volume * 100, 10)}`;
             art.emit('volume', volume);
             if (volume !== 0) {
@@ -50,9 +54,10 @@ export default function volumeMix(art) {
     });
 
     def(art, 'muted', {
-        get: () => $video.muted,
+        get: () => (art.isEmbed ? art.embed.muted : $video.muted),
         set: (muted) => {
-            $video.muted = muted;
+            if (art.isEmbed) art.embed.setMuted(muted);
+            else $video.muted = muted;
             art.emit('muted', muted);
         },
     });

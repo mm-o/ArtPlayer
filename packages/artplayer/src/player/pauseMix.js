@@ -9,6 +9,11 @@ export default function pauseMix(art) {
 
     def(art, 'pause', {
         value() {
+            if (art.isEmbed) {
+                art.embed.pause();
+                art.emit('pause');
+                return;
+            }
             const result = $video.pause();
             notice.show = i18n.get('Pause');
             art.emit('pause');

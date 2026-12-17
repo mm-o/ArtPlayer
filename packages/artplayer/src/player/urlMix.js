@@ -21,6 +21,13 @@ export default function urlMix(art) {
             if (newUrl) {
                 const oldUrl = art.url;
                 const typeName = getTypeName(option, newUrl);
+                if (typeName === 'webview' || typeName === 'iframe') {
+                    destroyAdapter(art);
+                    art.embed.load(newUrl, typeName);
+                    art.option.url = newUrl;
+                    return;
+                }
+                art.embed?.clear?.();
                 const typeCallback = option.customType[typeName] || getAdapter(typeName);
 
                 destroyAdapter(art);
