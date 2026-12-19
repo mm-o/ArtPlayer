@@ -35,6 +35,7 @@ export default function danmakuMix(art) {
         async value(value = []) {
             const current = ++token;
             const selected = uniqueDanmakuSources(toArray(value).map((track) => tracks.find((item) => sameDanmakuSource(item, track)) || track));
+            if (selected.length) tracks = uniqueDanmakuSources([...tracks, ...selected]);
             const previous = active;
             active = selected;
             try {

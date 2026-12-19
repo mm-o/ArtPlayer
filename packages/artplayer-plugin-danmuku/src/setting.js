@@ -65,6 +65,10 @@ export default class Setting {
         art.on('resize', () => this.resize());
         art.on('fullscreen', (state) => this.onFullscreen(state));
         art.on('fullscreenWeb', (state) => this.onFullscreen(state));
+        const syncUI = () => { if (!this.syncing) this.reset(); };
+        art.on('artplayerPluginDanmuku:config', syncUI);
+        art.on('artplayerPluginDanmuku:show', syncUI);
+        art.on('artplayerPluginDanmuku:hide', syncUI);
 
         art.proxy(this.template.$config, 'mouseenter', () => {
             this.onMouseEnter({
@@ -133,14 +137,14 @@ export default class Setting {
                             </div>
                         </div>
                         <div class="apd-config-other">
-                            <div class="apd-other apd-anti-overlap">
+                            <label class="apd-other apd-anti-overlap">
                                 <input class="apd-check" type="checkbox">
-                                防止弹幕重叠
-                            </div>
-                            <div class="apd-other apd-sync-video">
+                                <span>防止弹幕重叠</span>
+                            </label>
+                            <label class="apd-other apd-sync-video">
                                 <input class="apd-check" type="checkbox">
-                                同步视频速度
-                            </div>
+                                <span>同步视频速度</span>
+                            </label>
                         </div>
                         <div class="apd-config-slider apd-config-opacity">
                             不透明度
@@ -372,7 +376,7 @@ export default class Setting {
             $tracks.innerHTML = '';
             const active = art.getActiveDanmakuTracks();
             art.getDanmakuTracks().forEach((track, index) => {
-                const $item = this.utils.createElement('div');
+                const $item = this.utils.createElement('label');
                 $item.className = 'apd-other apd-source-track';
                 $item.dataset.sourceIndex = index;
                 $item.innerHTML = '<input class="apd-check" type="checkbox"><span></span>';
@@ -391,12 +395,14 @@ export default class Setting {
                 $sources.appendChild($button);
             });
         };
-        art.proxy($tracks, 'click', (event) => {
-            const row = event.target.closest('[data-source-index]');
+        art.proxy($tracks, 'change', (event) => {
+            const input = event.target.closest('.apd-check');
+            const row = input?.closest('[data-source-index]');
             if (!row) return;
             const track = art.getDanmakuTracks()[Number(row.dataset.sourceIndex)];
+            if (!track) return;
             const active = art.getActiveDanmakuTracks();
-            art.selectDanmakuTracks(active.includes(track) ? active.filter((item) => item !== track) : [...active, track]);
+            art.selectDanmakuTracks(input.checked ? [...active, track] : active.filter((item) => item !== track));
         });
         art.proxy($sources, 'click', (event) => {
             const button = event.target.closest('[data-source]');
@@ -434,13 +440,17 @@ export default class Setting {
     createEvents() {
         const { $toggle, $configModes, $styleModes, $colors, $antiOverlap, $syncVideo, $send, $input } = this.template;
 
-        this.art.proxy($toggle, 'click', (event) => {
-            event.preventDefault();
-            this.danmuku.config({
-                visible: !this.option.visible,
+        const bindCheck = ($wrap, key) => {
+            const $check = $wrap?.querySelector('.apd-check');
+            if (!$check) return;
+            this.art.proxy($check, 'change', () => {
+                this.danmuku.config({ [key]: $check.checked });
+                this.reset();
             });
-            this.reset();
-        });
+        };
+        bindCheck($toggle, 'visible');
+        bindCheck($antiOverlap, 'antiOverlap');
+        bindCheck($syncVideo, 'synchronousPlayback');
 
         this.art.proxy($configModes, 'click', (event) => {
             const $mode = event.target.closest('.apd-mode');
@@ -455,20 +465,6 @@ export default class Setting {
                     modes: [...this.option.modes, mode],
                 });
             }
-            this.reset();
-        });
-
-        this.art.proxy($antiOverlap, 'click', () => {
-            this.danmuku.config({
-                antiOverlap: !this.option.antiOverlap,
-            });
-            this.reset();
-        });
-
-        this.art.proxy($syncVideo, 'click', () => {
-            this.danmuku.config({
-                synchronousPlayback: !this.option.synchronousPlayback,
-            });
             this.reset();
         });
 
@@ -745,31 +741,36 @@ export default class Setting {
     }
 
     reset() {
-        const { inverseClass } = this.utils;
-        const { $toggle, $colors } = this.template;
+        if (this.syncing) return;
+        this.syncing = true;
+        try {
+            const { inverseClass } = this.utils;
+            const { $toggle, $colors } = this.template;
 
-        this.slider.opacity.reset();
-        this.slider.margin.reset();
-        this.slider.fontSize.reset();
-        this.slider.speed.reset();
+            this.slider.opacity.reset();
+            this.slider.margin.reset();
+            this.slider.fontSize.reset();
+            this.slider.speed.reset();
 
-        this.setData('danmukuMode', this.option.mode);
-        this.setData('danmukuColor', this.option.color);
-        this.setData('danmukuMode0', this.option.modes.includes(0));
-        this.setData('danmukuMode1', this.option.modes.includes(1));
-        this.setData('danmukuMode2', this.option.modes.includes(2));
-        $toggle.querySelector('.apd-check').checked = this.option.visible;
-        this.template.$antiOverlap.querySelector('.apd-check').checked = this.option.antiOverlap;
-        this.template.$syncVideo.querySelector('.apd-check').checked = this.option.synchronousPlayback;
-        this.setData('danmukuTheme', this.option.theme);
-        this.setData('danmukuEmitter', this.option.emitter);
+            this.setData('danmukuMode', this.option.mode);
+            this.setData('danmukuColor', this.option.color);
+            this.setData('danmukuMode0', this.option.modes.includes(0));
+            this.setData('danmukuMode1', this.option.modes.includes(1));
+            this.setData('danmukuMode2', this.option.modes.includes(2));
+            $toggle.querySelector('.apd-check').checked = !!this.option.visible;
+            this.template.$antiOverlap.querySelector('.apd-check').checked = !!this.option.antiOverlap;
+            this.template.$syncVideo.querySelector('.apd-check').checked = !!this.option.synchronousPlayback;
+            this.setData('danmukuTheme', this.option.theme);
+            this.setData('danmukuEmitter', this.option.emitter);
 
-        const colors = $colors.children;
-        const $color = Array.from(colors).find((item) => item.dataset.color === this.option.color.toUpperCase());
-        $color && inverseClass($color, 'apd-active');
+            const colors = $colors.children;
+            const $color = Array.from(colors).find((item) => item.dataset.color === this.option.color.toUpperCase());
+            $color && inverseClass($color, 'apd-active');
 
-
-        this.resize();
+            this.resize();
+        } finally {
+            this.syncing = false;
+        }
     }
 
     mount(target) {

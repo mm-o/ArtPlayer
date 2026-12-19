@@ -76,6 +76,8 @@ export default function mediaMix(art) {
             currentMedia = media;
             const mediaToken = ++currentMediaToken;
 
+            if (typeof art.clearDanmaku === 'function') art.clearDanmaku();
+            if (typeof art.subtitle?.clear === 'function') art.subtitle.clear();
             if (typeof art.thumbnails !== 'undefined') {
                 art.thumbnails = null;
             }

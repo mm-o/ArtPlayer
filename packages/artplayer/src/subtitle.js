@@ -57,6 +57,7 @@ export default class Subtitle extends Component {
         this.option = null;
         this._cues = [];
         this._cache = new Map();
+        this._loadToken = 0;
         if (art.option.subtitle.url || art.option.subtitle.load) this.init(art.option.subtitle);
         art.on('video:timeupdate', () => {
             this.update();
@@ -137,9 +138,11 @@ export default class Subtitle extends Component {
     }
 
     async addMultiple(tracks = []) {
+        const token = ++this._loadToken;
         const visible = this.show;
         const options = tracks.map((track) => ({ ...this.art.option.subtitle, ...track }));
         const cues = await Promise.all(options.map((option) => cachedCues(this._cache, option, this.art)));
+        if (token !== this._loadToken) return false;
         this.render(cues.flat(), options[0]);
         this.show = visible;
         return true;
@@ -154,6 +157,7 @@ export default class Subtitle extends Component {
     }
 
     clear() {
+        this._loadToken += 1;
         this.art.template.$subtitle.innerHTML = '';
         this.option = null;
         this._cues = [];
@@ -163,10 +167,14 @@ export default class Subtitle extends Component {
     async init(subtitleOption) {
         validator(subtitleOption, scheme.subtitle);
         if (!subtitleOption.url && !subtitleOption.load) return '';
+        const token = ++this._loadToken;
         try {
-            this.render(await cachedCues(this._cache, subtitleOption, this.art), subtitleOption);
+            const cues = await cachedCues(this._cache, subtitleOption, this.art);
+            if (token !== this._loadToken) return '';
+            this.render(cues, subtitleOption);
             return subtitleOption.url || true;
         } catch (error) {
+            if (token !== this._loadToken) return '';
             this.art.template.$subtitle.innerHTML = '';
             this.art.notice.show = error;
             throw error;

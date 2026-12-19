@@ -17,6 +17,7 @@ export default class Danmuku {
         this.timer = null; // 定时器
         this.index = 0; // 弹幕索引
         this.loadId = 0;
+        this.epoch = 0;
 
         // 格式化后的配置项
         this.option = Danmuku.option;
@@ -29,7 +30,17 @@ export default class Danmuku {
 
         // 创建 Web Worker, 用于计算弹幕的 top 值
         const blob = new Blob([workerText], { type: 'application/javascript' });
-        this.worker = new Worker(URL.createObjectURL(blob));
+        this.workerUrl = URL.createObjectURL(blob);
+        this.worker = new Worker(this.workerUrl);
+        this.workerSeq = 0;
+        this.pendingWorker = new Map();
+        this.worker.onmessage = (event) => {
+            const { data } = event;
+            const resolve = this.pendingWorker.get(data?.id);
+            if (!resolve) return;
+            this.pendingWorker.delete(data.id);
+            resolve(data);
+        };
 
         // 绑定公用事件
         this.start = this.start.bind(this);
@@ -294,6 +305,9 @@ export default class Danmuku {
             }
 
             this.art.emit('artplayerPluginDanmuku:loaded', this.queue);
+            if (this.art.playing && !this.isHide && !this.timer) {
+                this.start();
+            }
         } catch (error) {
             this.art.emit('artplayerPluginDanmuku:error', error);
             throw error;
@@ -308,13 +322,19 @@ export default class Danmuku {
     }
 
     clear(cancel = true) {
+        this.epoch += 1;
         if (cancel) this.loadId += 1;
         if (cancel) this.option.danmuku = [];
-        this.reset();
+        if (this.timer) {
+            window.cancelAnimationFrame(this.timer);
+            this.timer = null;
+        }
+        this.pendingWorker?.clear();
         this.queue = [];
         this.states = { wait: [], ready: [], emit: [], stop: [] };
         this.$refs = [];
         this.$danmuku.innerText = '';
+        this.art.emit('artplayerPluginDanmuku:reset');
         return this;
     }
 
@@ -393,10 +413,9 @@ export default class Danmuku {
         const { clamp } = this.utils;
         const { $controlsCenter } = this.art.template;
 
-        // 判断配置项是否有变化
-        const changed = Object.keys(option).some(
-            (key) => JSON.stringify(this.option[key]) !== JSON.stringify(option[key]),
-        );
+        // 判断配置项是否有变化（避免 JSON.stringify 对 DOM mount 报错）
+        const sameValue = (a, b) => a === b || (Array.isArray(a) && Array.isArray(b) && a.length === b.length && a.every((v, i) => v === b[i]));
+        const changed = Object.keys(option).some((key) => !sameValue(this.option[key], option[key]));
 
         // 没有变化则直接返回
         if (!changed) return this;
@@ -438,15 +457,10 @@ export default class Danmuku {
     // 复杂运算交给 Web Worker 处理
     postMessage(message = {}) {
         return new Promise((resolve) => {
-            message.id = Date.now(); // 生成唯一标识
+            const id = ++this.workerSeq;
+            message.id = id;
+            this.pendingWorker.set(id, resolve);
             this.worker.postMessage(message);
-            this.worker.onmessage = (event) => {
-                const { data } = event;
-                // 判断是否是当前的消息
-                if (data.id === message.id) {
-                    resolve(data);
-                }
-            };
         });
     }
 
@@ -493,8 +507,11 @@ export default class Danmuku {
     // 实时更新弹幕
     update() {
         const { setStyles } = this.utils;
-
+        const epoch = this.epoch;
+        if (this.timer) window.cancelAnimationFrame(this.timer);
         this.timer = window.requestAnimationFrame(async () => {
+            this.timer = null;
+            if (epoch !== this.epoch) return;
             if (this.art.playing && !this.isHide) {
                 // 实时计算弹幕的剩余显示时间
                 this.filter('emit', (danmu) => {
@@ -515,6 +532,7 @@ export default class Danmuku {
 
                     // 弹幕发送前的过滤器
                     const state = await this.option.beforeVisible(danmu);
+                    if (epoch !== this.epoch) return;
 
                     if (state) {
                         const { clientWidth, clientHeight } = this.$player;
@@ -558,6 +576,7 @@ export default class Danmuku {
                             marginBottom: this.marginBottom,
                             marginTop: this.marginTop,
                         });
+                        if (epoch !== this.epoch) return;
 
                         if (danmu.$ref) {
                             if (!this.isStop && top !== undefined) {
@@ -598,7 +617,7 @@ export default class Danmuku {
             }
 
             // 递归调用
-            if (!this.isStop) {
+            if (!this.isStop && epoch === this.epoch) {
                 this.update();
             }
         });
@@ -683,7 +702,10 @@ export default class Danmuku {
     stop() {
         this.isStop = true;
         this.suspend();
-        window.cancelAnimationFrame(this.timer);
+        if (this.timer) {
+            window.cancelAnimationFrame(this.timer);
+            this.timer = null;
+        }
         this.art.emit('artplayerPluginDanmuku:stop');
         return this;
     }
@@ -706,6 +728,7 @@ export default class Danmuku {
         this.isHide = false;
         this.$danmuku.style.opacity = 1;
         this.option.visible = true;
+        if (this.art.playing && !this.timer) this.start();
         this.art.emit('artplayerPluginDanmuku:show');
         return this;
     }
@@ -719,8 +742,11 @@ export default class Danmuku {
     }
 
     destroy() {
+        this.epoch += 1;
         this.stop();
+        this.clear(true);
         this.worker.terminate();
+        if (this.workerUrl) URL.revokeObjectURL(this.workerUrl);
         this.art.off('video:play', this.start);
         this.art.off('video:playing', this.start);
         this.art.off('video:pause', this.stop);
