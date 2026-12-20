@@ -302,14 +302,20 @@ export default function miniMix(art) {
         });
 
         // 状态同步
+        let lastPlaying = null;
+        let lastMuted = null;
         const syncTitle = (media = art.currentMedia) => { $title.textContent = media?.title || media?.name || ''; };
         const syncPlayState = () => {
             const playing = !!art.playing;
+            if (playing === lastPlaying) return;
+            lastPlaying = playing;
             $toggle.innerHTML = playing ? MINI_ICONS.pause : MINI_ICONS.play;
             tooltip($toggle, i18n.get(playing ? 'Pause' : 'Play'), 'top');
         };
         const syncMute = () => {
             const muted = !!art.muted || art.volume === 0;
+            if (muted === lastMuted) return;
+            lastMuted = muted;
             $mute.innerHTML = muted ? MINI_ICONS.muted : MINI_ICONS.volume;
             tooltip($mute, i18n.get(muted ? 'Volume' : 'Mute'), 'top-left');
         };
