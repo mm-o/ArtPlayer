@@ -1,100 +1,92 @@
 import Component from './utils/component';
-import {
-    clamp,
-    append,
-    addClass,
-    removeClass,
-    setStyle,
-    createElement,
-    includeFromEvent,
-    secondToTime,
-    tooltip,
-} from './utils';
+import { clamp, append, addClass, removeClass, createElement, includeFromEvent, tooltip } from './utils';
 
-const MODE = {
-    timestamp: 'timestamp',
-    loop: 'loop',
+const MODE = { timestamp: 'timestamp', loop: 'loop' };
+const NUDGE_STEPS = [-5, -1, -0.5, 0.5, 1, 5];
+const JUMP_SVG =
+    '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" style="fill:currentColor;stroke:none"><polygon points="6 4 20 12 6 20 6 4"></polygon></svg>';
+
+const num = (value, fallback = 0) => {
+    const n = Number(value);
+    return Number.isFinite(n) ? n : fallback;
 };
 
-const TIMESTAMP_STEP = 0.1;
-const LOOP_STEP = 0.1;
+const round1 = (value) => Math.round(num(value) * 10) / 10;
 
-function getNumber(value, fallback = 0) {
-    const number = Number(value);
-    return Number.isFinite(number) ? number : fallback;
+function formatTime(seconds) {
+    const s = Math.max(0, round1(seconds));
+    const whole = Math.floor(s);
+    const tenths = Math.round((s - whole) * 10);
+    const h = Math.floor(whole / 3600);
+    const m = Math.floor((whole % 3600) / 60);
+    const sec = whole % 60;
+    const pad = (v) => (v < 10 ? `0${v}` : String(v));
+    const base = h > 0 ? `${pad(h)}:${pad(m)}:${pad(sec)}` : `${pad(m)}:${pad(sec)}`;
+    return tenths > 0 ? `${base}.${tenths}` : base;
 }
 
-function getMediaTitle(media) {
-    return media?.title || media?.name || '';
+function parseTime(raw) {
+    const text = String(raw || '').trim().replace(/：/g, ':');
+    if (!text) return null;
+    if (/^\d+(?:\.\d+)?$/.test(text)) return Number(text);
+    const parts = text.split(':');
+    if (parts.length < 2 || parts.length > 3) return null;
+    const values = parts.map(Number);
+    if (values.some((v) => !Number.isFinite(v) || v < 0)) return null;
+    return parts.length === 3 ? values[0] * 3600 + values[1] * 60 + values[2] : values[0] * 60 + values[1];
 }
 
-function getTimestampOffsetLimit(art) {
-    const duration = Math.max(0, getNumber(art.duration));
-    return duration / 2;
+function formatOffset(seconds) {
+    const v = round1(seconds);
+    if (!v) return '0.0s';
+    return `${v > 0 ? '+' : ''}${v.toFixed(1)}s`;
 }
 
-function createButton(art, icon, text, className, tooltipKey, click) {
-    const $button = createElement('button');
-    addClass($button, 'art-adjust-button');
-    if (className) addClass($button, className);
-    if (tooltipKey) tooltip($button, art.i18n.get(tooltipKey));
-    if (icon) append($button, icon);
-    if (text) append($button, `<span>${art.i18n.get(text)}</span>`);
-    if (click) {
-        art.proxy($button, 'click', (event) => {
+function formatSpan(seconds) {
+    const v = Math.max(0, round1(seconds));
+    return v >= 60 ? formatTime(v) : `${v.toFixed(1)}s`;
+}
+
+function makeButton(art, { html, text, className = '', tip = '', onClick }) {
+    const $btn = createElement('button');
+    $btn.type = 'button';
+    addClass($btn, 'art-adj-btn');
+    if (className) className.split(/\s+/).filter(Boolean).forEach((c) => addClass($btn, c));
+    if (tip) tooltip($btn, art.i18n.get(tip));
+    if (html) append($btn, html);
+    if (text) append($btn, `<span>${art.i18n.get(text)}</span>`);
+    if (onClick) {
+        art.proxy($btn, 'click', (event) => {
             event.preventDefault();
-            click(event);
+            event.stopPropagation();
+            onClick(event);
         });
     }
-    return $button;
+    return $btn;
 }
 
-function createField(art, label, placeholder, className = '') {
-    const $field = createElement('label');
-    addClass($field, 'art-adjust-field');
-    if (className) addClass($field, className);
-
-    const $label = createElement('span');
-    addClass($label, 'art-adjust-field-label');
-    append($label, art.i18n.get(label));
-
+function makeTimeInput(art, className, onCommit) {
     const $input = createElement('input');
-    addClass($input, 'art-adjust-input');
-    $input.type = 'number';
-    $input.step = '0.1';
-    $input.placeholder = placeholder;
-
-    append($field, $label);
-    const $line = append($field, '<div class="art-adjust-field-line"></div>');
-    append($line, $input);
-
-    return { $field, $line, $input };
-}
-
-function bindNumberInput(art, $input, update) {
-    art.proxy($input, 'input', () => update($input.valueAsNumber));
-    art.proxy($input, 'change', () => update($input.valueAsNumber));
-}
-
-function bindRangeInput(art, $input, update) {
-    art.proxy($input, 'input', () => update($input.valueAsNumber));
-}
-
-function createDisplay(art, label) {
-    const $display = createElement('div');
-    addClass($display, 'art-adjust-display');
-
-    const $label = createElement('div');
-    addClass($label, 'art-adjust-display-label');
-    append($label, art.i18n.get(label));
-
-    const $value = createElement('div');
-    addClass($value, 'art-adjust-display-value');
-
-    append($display, $label);
-    append($display, $value);
-
-    return { $display, $value };
+    $input.type = 'text';
+    $input.inputMode = 'decimal';
+    $input.spellcheck = false;
+    addClass($input, 'art-adj-time-input');
+    if (className) addClass($input, className);
+    const commit = () => {
+        const parsed = parseTime($input.value);
+        onCommit(parsed);
+    };
+    art.proxy($input, 'keydown', (event) => {
+        event.stopPropagation();
+        if (event.key === 'Enter') {
+            commit();
+            $input.blur();
+        } else if (event.key === 'Escape') {
+            $input.blur();
+        }
+    });
+    art.proxy($input, 'blur', commit);
+    return $input;
 }
 
 export default class Adjust extends Component {
@@ -111,8 +103,8 @@ export default class Adjust extends Component {
         this.$parent = $adjusts;
         this.mode = MODE.timestamp;
         this.$root = null;
-        this.$mediaTitle = null;
-        this.$timestamp = {};
+        this.$tabs = {};
+        this.$ts = {};
         this.$loop = {};
         this.timestampBaseTime = null;
         this.loopDraft = null;
@@ -121,9 +113,7 @@ export default class Adjust extends Component {
             this.build();
 
             art.on('blur', () => {
-                if (this.show) {
-                    this.show = false;
-                }
+                if (this.show) this.show = false;
             });
 
             art.on('focus', (event) => {
@@ -136,22 +126,38 @@ export default class Adjust extends Component {
                 }
             });
 
-            art.on('media:change', () => this.sync());
-            art.on('video:timeupdate', () => {
-                this.syncTime();
+            art.proxy(document, 'keydown', (event) => {
+                if (this.show && event.key === 'Escape') {
+                    this.show = false;
+                }
             });
+
+            art.on('media:change', () => {
+                this.timestampBaseTime = null;
+                this.loopDraft = null;
+                this.sync();
+            });
+            art.on('video:timeupdate', () => this.syncPlayhead());
+            art.on('video:loadedmetadata', () => this.sync());
+            art.on('video:durationchange', () => this.sync());
             art.on('timestampOffset', () => this.syncTimestamp());
-            art.on('loopSegment:change', () => this.syncLoop());
-            art.on('resize', () => this.resize());
+            art.on('loopSegment:change', () => {
+                if (!this.show) this.loopDraft = null;
+                this.syncLoop();
+            });
         }
     }
 
-    getTimestampOffset() {
-        return getNumber(this.art.timestampOffset);
+    getDuration() {
+        return Math.max(0, num(this.art.duration));
     }
 
     getCurrentTime() {
-        return Math.max(0, getNumber(this.art.currentTime));
+        return Math.max(0, num(this.art.currentTime));
+    }
+
+    getTimestampOffset() {
+        return round1(this.art.timestampOffset);
     }
 
     getTimestampBaseTime() {
@@ -159,157 +165,344 @@ export default class Adjust extends Component {
     }
 
     getCurrentPreviewTime() {
-        return Math.max(0, this.getTimestampBaseTime() + this.getTimestampOffset());
+        return Math.max(0, round1(this.getTimestampBaseTime() + this.getTimestampOffset()));
     }
 
     getLoopRange() {
-        const segment = this.loopDraft || this.art.loopSegment;
-        const start = Number(segment?.start);
-        const end = Number(segment?.end);
-
-        if (Number.isFinite(start) && Number.isFinite(end)) {
-            return {
-                start: Math.max(0, start),
-                end: Math.max(Math.max(0, start), end),
-            };
+        const seg = this.loopDraft || this.art.loopSegment;
+        const start = Number(seg?.start);
+        const end = Number(seg?.end);
+        if (Number.isFinite(start) && Number.isFinite(end) && end > start) {
+            return { start: Math.max(0, round1(start)), end: Math.max(0, round1(end)) };
         }
+        const cur = round1(this.getCurrentTime());
+        const dur = this.getDuration();
+        const defaultEnd = dur > cur + 0.5 ? Math.min(dur, cur + 10) : cur + 10;
+        return { start: cur, end: round1(Math.max(cur + 0.5, defaultEnd)) };
+    }
 
-        const current = this.getCurrentTime();
-        return {
-            start: current,
-            end: Math.max(current + 10, current + 0.1),
+    seekPreview(time) {
+        const dur = this.getDuration();
+        const target = dur > 0 ? clamp(time, 0, dur) : Math.max(0, time);
+        this.art.currentTime = target;
+    }
+
+    bindTrackDrag($track, onMove) {
+        const ratioFromEvent = (event) => {
+            const rect = $track.getBoundingClientRect();
+            return rect.width > 0 ? clamp((event.clientX - rect.left) / rect.width, 0, 1) : 0;
         };
+        this.art.proxy($track, 'pointerdown', (event) => {
+            event.preventDefault();
+            event.stopPropagation();
+            $track.setPointerCapture?.(event.pointerId);
+            const active = onMove(ratioFromEvent(event), true, event);
+            const handleMove = (e) => onMove(ratioFromEvent(e), false, e, active);
+            const handleUp = () => {
+                window.removeEventListener('pointermove', handleMove);
+                window.removeEventListener('pointerup', handleUp);
+                window.removeEventListener('pointercancel', handleUp);
+            };
+            window.addEventListener('pointermove', handleMove);
+            window.addEventListener('pointerup', handleUp);
+            window.addEventListener('pointercancel', handleUp);
+        });
     }
 
     build() {
         if (this.$root) return;
+        const { art } = this;
 
         const $root = createElement('div');
-        addClass($root, 'art-adjust-workbench');
+        addClass($root, 'art-adj');
 
-        const $header = append($root, '<div class="art-adjust-header"></div>');
-        const $headLeft = append($header, '<div class="art-adjust-header-left"></div>');
-        const $headRight = append($header, '<div class="art-adjust-header-right"></div>');
-
-        this.$mediaTitle = append($headLeft, '<div class="art-adjust-media-title"></div>');
-
-        const $close = createButton(this.art, this.art.icons.close, null, 'art-adjust-close', 'Close', () => {
-            this.show = false;
+        // Header: segmented mode tabs + close
+        const $header = append($root, '<div class="art-adj-header"></div>');
+        const $tabs = append($header, '<div class="art-adj-tabs"></div>');
+        const $tabTs = makeButton(art, {
+            text: 'Timestamp',
+            className: 'art-adj-tab',
+            onClick: () => this.open(MODE.timestamp),
         });
-        append($headRight, $close);
+        const $tabLoop = makeButton(art, {
+            text: 'Loop Segment',
+            className: 'art-adj-tab',
+            onClick: () => this.open(MODE.loop),
+        });
+        append($tabs, $tabTs);
+        append($tabs, $tabLoop);
+        append(
+            $header,
+            makeButton(art, {
+                html: art.icons.close,
+                className: 'art-adj-close',
+                tip: 'Close',
+                onClick: () => {
+                    this.show = false;
+                },
+            }),
+        );
+        this.$tabs = { timestamp: $tabTs, loop: $tabLoop };
 
-        const $body = append($root, '<div class="art-adjust-body"></div>');
+        const $body = append($root, '<div class="art-adj-body"></div>');
 
-        const $timestamp = append($body, '<div class="art-adjust-mode art-adjust-mode-timestamp"></div>');
-        const $timestampStage = append($timestamp, '<div class="art-adjust-stage"></div>');
-        const $timestampControls = append($timestamp, '<div class="art-adjust-controls"></div>');
+        // ===== Timestamp Panel =====
+        const $ts = append($body, '<div class="art-adj-pane"></div>');
 
-        const timestampDisplay = createDisplay(this.art, 'Timestamp');
-        const timestampOffset = createField(this.art, 'Timestamp Offset', '0.0', 'art-adjust-field-wide');
-        const $timestampOffsetButtons = append(timestampOffset.$line, '<div class="art-adjust-step-group"></div>');
-        const $timestampMinus = createButton(this.art, null, '-', 'art-adjust-step', 'Decrease', () => this.shiftTimestamp(-TIMESTAMP_STEP));
-        const $timestampPlus = createButton(this.art, null, '+', 'art-adjust-step', 'Increase', () => this.shiftTimestamp(TIMESTAMP_STEP));
-        const $timestampProgress = createElement('input');
-        addClass($timestampProgress, 'art-adjust-slider');
-        $timestampProgress.type = 'range';
-        $timestampProgress.min = '0';
-        $timestampProgress.max = '0';
-        $timestampProgress.step = '0.1';
-        const $timestampCurrent = append(timestampDisplay.$value, '<div class="art-adjust-time"></div>');
-        append($timestampOffsetButtons, $timestampMinus);
-        append($timestampOffsetButtons, $timestampProgress);
-        append($timestampOffsetButtons, timestampOffset.$input);
-        append($timestampOffsetButtons, $timestampPlus);
+        const $tsHero = append($ts, '<div class="art-adj-card"></div>');
+        const $tsTop = append($tsHero, '<div class="art-adj-hero-row"></div>');
+        const $tsInput = makeTimeInput(art, 'art-adj-time-hero', (parsed) => {
+            if (parsed !== null) {
+                this.setTimestampTarget(parsed, true);
+            } else {
+                this.syncTimestamp();
+            }
+        });
+        const $tsUseCur = makeButton(art, {
+            text: 'Use Current',
+            className: 'art-adj-chip',
+            onClick: () => this.setTimestampBaseTime(this.getCurrentTime()),
+        });
+        append($tsTop, $tsInput);
+        append($tsTop, $tsUseCur);
 
-        append($timestampStage, timestampDisplay.$display);
-        append($timestampControls, timestampOffset.$field);
-        const $timestampActionRow = append($timestampControls, '<div class="art-adjust-action-row"></div>');
-        const $timestampPlay = createButton(this.art, null, 'Preview', 'art-adjust-action-primary', 'Preview', () => this.previewTimestamp());
-        const $timestampInsert = createButton(this.art, null, 'Insert Timestamp', 'art-adjust-action-primary', 'Insert Timestamp', () => this.insertTimestamp(false));
-        const $timestampRepeat = createButton(this.art, null, 'Repeat', 'art-adjust-action-secondary', 'Repeat', () => this.insertTimestamp(true));
-        const $timestampReset = createButton(this.art, null, 'Reset', 'art-adjust-action-secondary', 'Reset', () => this.resetTimestamp());
-        append($timestampActionRow, $timestampPlay);
-        append($timestampActionRow, $timestampInsert);
-        append($timestampActionRow, $timestampRepeat);
-        append($timestampActionRow, $timestampReset);
+        const $tsTrack = append($tsHero, '<div class="art-adj-track"><div class="art-adj-track-rail"></div><div class="art-adj-track-fill"></div><div class="art-adj-playhead"></div><div class="art-adj-handle"></div></div>');
+        const $tsFill = $tsTrack.querySelector('.art-adj-track-fill');
+        const $tsPlayhead = $tsTrack.querySelector('.art-adj-playhead');
+        const $tsHandle = $tsTrack.querySelector('.art-adj-handle');
+        this.bindTrackDrag($tsTrack, (ratio) => {
+            const dur = this.getDuration();
+            if (dur > 0) this.setTimestampTarget(round1(dur * ratio), true);
+        });
 
-        const $loop = append($body, '<div class="art-adjust-mode art-adjust-mode-loop"></div>');
-        const $loopStage = append($loop, '<div class="art-adjust-stage"></div>');
-        const $loopControls = append($loop, '<div class="art-adjust-controls"></div>');
+        const $nudgeRow = append($ts, '<div class="art-adj-nudges"></div>');
+        NUDGE_STEPS.forEach((delta) => {
+            const label = `${delta > 0 ? '+' : ''}${delta}s`;
+            append(
+                $nudgeRow,
+                makeButton(art, {
+                    text: label,
+                    className: 'art-adj-nudge',
+                    onClick: () => this.setTimestampTarget(this.getCurrentPreviewTime() + delta, true),
+                }),
+            );
+        });
 
-        const loopStart = createField(this.art, 'Loop Start', '0.0', 'art-adjust-field-wide');
-        const loopEnd = createField(this.art, 'Loop End', '0.0', 'art-adjust-field-wide');
-        const $loopStartButtons = append(loopStart.$line, '<div class="art-adjust-step-group"></div>');
-        const $loopEndButtons = append(loopEnd.$line, '<div class="art-adjust-step-group"></div>');
-        const $loopStartMinus = createButton(this.art, null, '-', 'art-adjust-step', 'Decrease', () => this.shiftLoopStart(-LOOP_STEP));
-        const $loopStartPlus = createButton(this.art, null, '+', 'art-adjust-step', 'Increase', () => this.shiftLoopStart(LOOP_STEP));
-        const $loopEndMinus = createButton(this.art, null, '-', 'art-adjust-step', 'Decrease', () => this.shiftLoopEnd(-LOOP_STEP));
-        const $loopEndPlus = createButton(this.art, null, '+', 'art-adjust-step', 'Increase', () => this.shiftLoopEnd(LOOP_STEP));
-        const $loopStartSlider = createElement('input');
-        addClass($loopStartSlider, 'art-adjust-slider');
-        $loopStartSlider.type = 'range';
-        $loopStartSlider.min = '0';
-        $loopStartSlider.max = '0';
-        $loopStartSlider.step = '0.1';
-        const $loopEndSlider = createElement('input');
-        addClass($loopEndSlider, 'art-adjust-slider');
-        $loopEndSlider.type = 'range';
-        $loopEndSlider.min = '0';
-        $loopEndSlider.max = '0';
-        $loopEndSlider.step = '0.1';
-        append($loopStartButtons, $loopStartMinus);
-        append($loopStartButtons, $loopStartSlider);
-        append($loopStartButtons, loopStart.$input);
-        append($loopStartButtons, $loopStartPlus);
-        append($loopEndButtons, $loopEndMinus);
-        append($loopEndButtons, $loopEndSlider);
-        append($loopEndButtons, loopEnd.$input);
-        append($loopEndButtons, $loopEndPlus);
+        const $offsetRow = append($ts, '<div class="art-adj-offset-row"></div>');
+        append($offsetRow, `<span class="art-adj-label">${art.i18n.get('Timestamp Offset')}</span>`);
+        const $offsetCtrl = append($offsetRow, '<div class="art-adj-offset-ctrl"></div>');
+        const $offsetValue = createElement('span');
+        addClass($offsetValue, 'art-adj-offset-val');
+        const $offsetReset = makeButton(art, {
+            text: 'Reset',
+            className: 'art-adj-mini',
+            onClick: () => this.resetTimestamp(),
+        });
+        append(
+            $offsetCtrl,
+            makeButton(art, {
+                text: '-0.5s',
+                className: 'art-adj-mini',
+                onClick: (e) => this.shiftTimestamp(e.shiftKey ? -0.1 : -0.5),
+            }),
+        );
+        append($offsetCtrl, $offsetValue);
+        append(
+            $offsetCtrl,
+            makeButton(art, {
+                text: '+0.5s',
+                className: 'art-adj-mini',
+                onClick: (e) => this.shiftTimestamp(e.shiftKey ? 0.1 : 0.5),
+            }),
+        );
+        append($offsetCtrl, $offsetReset);
 
-        const loopDisplay = createDisplay(this.art, 'Loop Segment');
-        const $loopStartValue = append(loopDisplay.$value, '<span class="art-adjust-time"></span>');
-        append($loopStage, loopDisplay.$display);
-        append($loopControls, loopStart.$field);
-        append($loopControls, loopEnd.$field);
-        const $loopActionRow = append($loopControls, '<div class="art-adjust-action-row"></div>');
-        const $loopPlay = createButton(this.art, null, 'Preview', 'art-adjust-action-primary', 'Preview', () => this.previewLoop());
-        const $loopApply = createButton(this.art, null, 'Apply Loop Segment', 'art-adjust-action-primary', 'Apply Loop Segment', () => this.applyLoop());
-        const $loopClear = createButton(this.art, null, 'Clear Loop Segment', 'art-adjust-action-secondary', 'Clear Loop Segment', () => this.clearLoop());
-        append($loopActionRow, $loopPlay);
-        append($loopActionRow, $loopApply);
-        addClass($loopClear, 'art-adjust-action-span');
-        append($loopActionRow, $loopClear);
+        const $tsActions = append($ts, '<div class="art-adj-actions"></div>');
+        append(
+            $tsActions,
+            makeButton(art, {
+                text: 'Preview',
+                className: 'art-adj-secondary',
+                onClick: () => this.previewTimestamp(),
+            }),
+        );
+        append(
+            $tsActions,
+            makeButton(art, {
+                text: 'Insert Timestamp',
+                className: 'art-adj-primary',
+                onClick: () => this.insertTimestamp(false),
+            }),
+        );
 
-        this.$timestamp = {
-            $root: $timestamp,
-            $offsetInput: timestampOffset.$input,
-            $offsetSlider: $timestampProgress,
-            $current: $timestampCurrent,
-            $progress: $timestampProgress,
-            $play: $timestampPlay,
-            $insert: $timestampInsert,
-            $repeat: $timestampRepeat,
-            $reset: $timestampReset,
+        this.$ts = {
+            $root: $ts,
+            $input: $tsInput,
+            $fill: $tsFill,
+            $playhead: $tsPlayhead,
+            $handle: $tsHandle,
+            $offsetValue,
+            $offsetReset,
         };
+
+        // ===== Loop Segment Panel =====
+        const $loop = append($body, '<div class="art-adj-pane"></div>');
+
+        const $loopCard = append($loop, '<div class="art-adj-card"></div>');
+        const $loopSummary = append($loopCard, '<div class="art-adj-summary"></div>');
+        const $loopRangeText = append($loopSummary, '<span class="art-adj-range-text"></span>');
+        const $loopSpanBadge = append($loopSummary, '<span class="art-adj-badge"></span>');
+
+        const $loopTrack = append(
+            $loopCard,
+            '<div class="art-adj-track"><div class="art-adj-track-rail"></div><div class="art-adj-track-fill"></div><div class="art-adj-playhead"></div><div class="art-adj-handle art-adj-handle-a"></div><div class="art-adj-handle art-adj-handle-b"></div></div>',
+        );
+        const $loopFill = $loopTrack.querySelector('.art-adj-track-fill');
+        const $loopPlayhead = $loopTrack.querySelector('.art-adj-playhead');
+        const $loopHandleA = $loopTrack.querySelector('.art-adj-handle-a');
+        const $loopHandleB = $loopTrack.querySelector('.art-adj-handle-b');
+        this.bindTrackDrag($loopTrack, (ratio, isStart, _event, activeHandle) => {
+            const dur = this.getDuration();
+            if (!(dur > 0)) return 'start';
+            const t = round1(dur * ratio);
+            const range = this.getLoopRange();
+            const which = isStart
+                ? Math.abs(t - range.start) <= Math.abs(t - range.end)
+                    ? 'start'
+                    : 'end'
+                : activeHandle;
+            if (which === 'start') {
+                this.setLoopStart(Math.min(t, Math.max(0, range.end - 0.1)));
+                this.seekPreview(this.getLoopRange().start);
+            } else {
+                this.setLoopEnd(Math.max(t, range.start + 0.1));
+                this.seekPreview(this.getLoopRange().end);
+            }
+            return which;
+        });
+
+        const buildPointRow = (labelKey, tag, onSet, onShift, onUseCurrent, onJump) => {
+            const $row = append($loop, '<div class="art-adj-point"></div>');
+            append($row, `<span class="art-adj-point-tag">${tag}</span>`);
+            append($row, `<span class="art-adj-point-label">${art.i18n.get(labelKey)}</span>`);
+            const $input = makeTimeInput(art, 'art-adj-time-compact', (parsed) => {
+                if (parsed !== null) onSet(parsed);
+                else this.syncLoop();
+            });
+            append($row, $input);
+            append(
+                $row,
+                makeButton(art, {
+                    text: '-',
+                    className: 'art-adj-step',
+                    tip: 'Decrease',
+                    onClick: (e) => onShift(e.shiftKey ? -0.1 : -1),
+                }),
+            );
+            append(
+                $row,
+                makeButton(art, {
+                    text: '+',
+                    className: 'art-adj-step',
+                    tip: 'Increase',
+                    onClick: (e) => onShift(e.shiftKey ? 0.1 : 1),
+                }),
+            );
+            append(
+                $row,
+                makeButton(art, {
+                    text: 'Current',
+                    className: 'art-adj-chip',
+                    tip: 'Use Current',
+                    onClick: onUseCurrent,
+                }),
+            );
+            append(
+                $row,
+                makeButton(art, {
+                    html: JUMP_SVG,
+                    className: 'art-adj-icon-btn',
+                    tip: 'Preview',
+                    onClick: onJump,
+                }),
+            );
+            return $input;
+        };
+
+        const $startInput = buildPointRow(
+            'Loop Start',
+            'A',
+            (v) => {
+                this.setLoopStart(v);
+                this.seekPreview(this.getLoopRange().start);
+            },
+            (d) => {
+                this.shiftLoopStart(d);
+                this.seekPreview(this.getLoopRange().start);
+            },
+            () => {
+                const cur = round1(this.getCurrentTime());
+                const range = this.getLoopRange();
+                const end = range.end > cur + 0.1 ? range.end : round1(Math.min(this.getDuration() || cur + 10, cur + 10));
+                this.loopDraft = { start: cur, end: Math.max(cur + 0.5, end) };
+                this.syncLoop();
+            },
+            () => this.seekPreview(this.getLoopRange().start),
+        );
+
+        const $endInput = buildPointRow(
+            'Loop End',
+            'B',
+            (v) => {
+                this.setLoopEnd(v);
+                this.seekPreview(this.getLoopRange().end);
+            },
+            (d) => {
+                this.shiftLoopEnd(d);
+                this.seekPreview(this.getLoopRange().end);
+            },
+            () => {
+                const cur = round1(this.getCurrentTime());
+                const range = this.getLoopRange();
+                const start = cur > range.start + 0.1 ? range.start : Math.max(0, round1(cur - 10));
+                this.loopDraft = { start, end: Math.max(start + 0.5, cur) };
+                this.syncLoop();
+            },
+            () => this.seekPreview(this.getLoopRange().end),
+        );
+
+        const $loopActions = append($loop, '<div class="art-adj-actions art-adj-actions-3"></div>');
+        const $loopClear = makeButton(art, {
+            text: 'Clear Loop Segment',
+            className: 'art-adj-ghost',
+            onClick: () => this.clearLoop(),
+        });
+        const $loopPreview = makeButton(art, {
+            text: 'Audition',
+            className: 'art-adj-secondary',
+            onClick: () => this.previewLoop(),
+        });
+        const $loopApply = makeButton(art, {
+            text: 'Apply Loop Segment',
+            className: 'art-adj-primary',
+            onClick: () => this.applyLoop(),
+        });
+        append($loopActions, $loopClear);
+        append($loopActions, $loopPreview);
+        append($loopActions, $loopApply);
 
         this.$loop = {
             $root: $loop,
-            $startInput: loopStart.$input,
-            $endInput: loopEnd.$input,
-            $startSlider: $loopStartSlider,
-            $endSlider: $loopEndSlider,
-            $current: $loopStartValue,
-            $play: $loopPlay,
-            $apply: $loopApply,
+            $rangeText: $loopRangeText,
+            $spanBadge: $loopSpanBadge,
+            $fill: $loopFill,
+            $playhead: $loopPlayhead,
+            $handleA: $loopHandleA,
+            $handleB: $loopHandleB,
+            $startInput,
+            $endInput,
             $clear: $loopClear,
         };
-
-        bindNumberInput(this.art, timestampOffset.$input, (value) => this.setTimestampOffset(value));
-        bindRangeInput(this.art, $timestampProgress, (value) => this.setTimestampBaseTime(value));
-        bindNumberInput(this.art, loopStart.$input, (value) => this.setLoopStart(value));
-        bindRangeInput(this.art, $loopStartSlider, (value) => this.setLoopStart(value));
-        bindNumberInput(this.art, loopEnd.$input, (value) => this.setLoopEnd(value));
-        bindRangeInput(this.art, $loopEndSlider, (value) => this.setLoopEnd(value));
 
         append(this.$parent, $root);
         this.$root = $root;
@@ -319,100 +512,97 @@ export default class Adjust extends Component {
 
     setMode(mode, refresh = true) {
         this.mode = mode === MODE.loop ? MODE.loop : MODE.timestamp;
-
-        if (this.$root) {
-            removeClass(this.$root, 'art-adjust-mode-timestamp');
-            removeClass(this.$root, 'art-adjust-mode-loop');
-            addClass(this.$root, `art-adjust-mode-${this.mode}`);
-            this.$mediaTitle.innerText = this.art.currentMedia?.title || this.art.currentMedia?.name || this.art.i18n.get(this.mode === MODE.loop ? 'Loop Segment' : 'Timestamp');
+        if (this.$tabs.timestamp) {
+            this.$tabs.timestamp.classList.toggle('art-current', this.mode === MODE.timestamp);
+            this.$tabs.loop.classList.toggle('art-current', this.mode === MODE.loop);
         }
-
+        if (this.$ts.$root) {
+            this.$ts.$root.style.display = this.mode === MODE.timestamp ? 'flex' : 'none';
+            this.$loop.$root.style.display = this.mode === MODE.loop ? 'flex' : 'none';
+        }
         if (refresh) this.sync();
     }
 
     open(mode = MODE.timestamp) {
         this.setMode(mode, false);
         if (this.mode === MODE.timestamp) {
-            this.timestampBaseTime = this.getCurrentTime();
-        } else {
-            this.loopDraft = this.art.loopSegment ? { ...this.art.loopSegment } : null;
+            this.timestampBaseTime = round1(this.getCurrentTime());
+        } else if (this.art.loopSegment) {
+            this.loopDraft = { ...this.art.loopSegment };
         }
-        this.art.pause();
         this.show = true;
         this.sync();
     }
 
-    syncMedia() {
-        const title = getMediaTitle(this.art.currentMedia);
-        if (this.$mediaTitle) this.$mediaTitle.innerText = title || this.art.i18n.get(this.mode === MODE.loop ? 'Loop Segment' : 'Timestamp');
-    }
-
-    syncTime() {
-        if (!this.$root) return;
-        this.syncTimestamp();
-        this.syncLoop();
+    syncPlayhead() {
+        if (!this.show || !this.$root) return;
+        const dur = this.getDuration();
+        const pct = dur > 0 ? `${clamp((this.getCurrentTime() / dur) * 100, 0, 100)}%` : '0%';
+        if (this.$ts.$playhead) this.$ts.$playhead.style.left = pct;
+        if (this.$loop.$playhead) this.$loop.$playhead.style.left = pct;
     }
 
     syncTimestamp() {
-        if (!this.$timestamp.$offsetInput) return;
-        const limit = getTimestampOffsetLimit(this.art);
-        const offset = clamp(this.getTimestampOffset(), -limit, limit);
-        const current = this.getTimestampBaseTime();
-
-        if (offset !== this.getTimestampOffset()) {
-            this.art.timestampOffset = offset;
-        }
-
+        if (!this.$ts.$input) return;
+        const dur = this.getDuration();
         const preview = this.getCurrentPreviewTime();
-
-        this.$timestamp.$offsetInput.value = String(offset);
-        if (this.$timestamp.$offsetSlider) {
-            const duration = Math.max(0, getNumber(this.art.duration));
-            this.$timestamp.$offsetSlider.min = '0';
-            this.$timestamp.$offsetSlider.max = String(duration);
-            this.$timestamp.$offsetSlider.value = String(current);
+        const offset = this.getTimestampOffset();
+        if (document.activeElement !== this.$ts.$input) {
+            this.$ts.$input.value = formatTime(preview);
         }
-        this.$timestamp.$current.innerText = `${secondToTime(current)}  ${secondToTime(preview)}`;
+        const pct = dur > 0 ? clamp((preview / dur) * 100, 0, 100) : 0;
+        this.$ts.$fill.style.width = `${pct}%`;
+        this.$ts.$handle.style.left = `${pct}%`;
+        this.$ts.$offsetValue.textContent = formatOffset(offset);
+        this.$ts.$offsetReset.disabled = offset === 0;
+        this.syncPlayhead();
     }
 
     syncLoop() {
         if (!this.$loop.$startInput) return;
         const { start, end } = this.getLoopRange();
-        const duration = Math.max(0, getNumber(this.art.duration));
+        const dur = Math.max(this.getDuration(), end, 0.1);
+        const startPct = clamp((start / dur) * 100, 0, 100);
+        const endPct = clamp((end / dur) * 100, startPct, 100);
 
-        this.$loop.$startInput.value = String(start);
-        this.$loop.$endInput.value = String(end);
-        if (this.$loop.$startSlider) {
-            this.$loop.$startSlider.min = '0';
-            this.$loop.$startSlider.max = String(duration || Math.max(end, start));
-            this.$loop.$startSlider.value = String(start);
+        this.$loop.$rangeText.textContent = `${formatTime(start)} → ${formatTime(end)}`;
+        this.$loop.$spanBadge.textContent = formatSpan(end - start);
+        this.$loop.$fill.style.left = `${startPct}%`;
+        this.$loop.$fill.style.width = `${Math.max(0.5, endPct - startPct)}%`;
+        this.$loop.$handleA.style.left = `${startPct}%`;
+        this.$loop.$handleB.style.left = `${endPct}%`;
+
+        if (document.activeElement !== this.$loop.$startInput) {
+            this.$loop.$startInput.value = formatTime(start);
         }
-        if (this.$loop.$endSlider) {
-            this.$loop.$endSlider.min = '0';
-            this.$loop.$endSlider.max = String(duration || Math.max(end, start + 0.1));
-            this.$loop.$endSlider.value = String(end);
+        if (document.activeElement !== this.$loop.$endInput) {
+            this.$loop.$endInput.value = formatTime(end);
         }
-        this.$loop.$current.innerText = `${secondToTime(start)}  ${secondToTime(end)}`;
+        this.$loop.$clear.disabled = !this.art.loopSegment && !this.loopDraft;
+        this.syncPlayhead();
     }
 
-    resize() {
-        if (!this.show || !this.$parent) return;
-        const width = 392;
-        setStyle(this.$parent, 'width', `${width}px`);
+    setTimestampTarget(target, seek = false) {
+        const dur = this.getDuration();
+        const nextTarget = dur > 0 ? clamp(round1(target), 0, dur) : Math.max(0, round1(target));
+        this.timestampBaseTime = Math.max(0, round1(nextTarget - this.getTimestampOffset()));
+        if (seek) this.seekPreview(nextTarget);
+        this.syncTimestamp();
+        return nextTarget;
     }
 
-    setTimestampOffset(value) {
-        const limit = getTimestampOffsetLimit(this.art);
-        const next = clamp(getNumber(value), -limit, limit);
-        this.art.timestampOffset = next;
+    setTimestampBaseTime(value) {
+        const dur = this.getDuration();
+        const next = dur > 0 ? clamp(round1(value), 0, dur) : Math.max(0, round1(value));
+        this.timestampBaseTime = next;
         this.syncTimestamp();
         return next;
     }
 
-    setTimestampBaseTime(value) {
-        const duration = Math.max(0, getNumber(this.art.duration));
-        const next = clamp(getNumber(value), 0, duration);
-        this.timestampBaseTime = next;
+    setTimestampOffset(value) {
+        const limit = Math.max(60, this.getDuration() / 2);
+        const next = clamp(round1(value), -limit, limit);
+        this.art.timestampOffset = next;
         this.syncTimestamp();
         return next;
     }
@@ -433,55 +623,48 @@ export default class Adjust extends Component {
         const currentTime = this.getTimestampBaseTime();
         const timestampOffset = this.getTimestampOffset();
         const displayTime = this.getCurrentPreviewTime();
-        const action = this.art.captureTimestamp({
+        return this.art.captureTimestamp({
             currentTime,
             timestampOffset,
             displayTime,
             mode: quick ? 'quick' : 'insert',
             media: this.art.currentMedia || null,
         });
-
-        return action;
     }
 
     setLoopStart(value) {
-        const next = Math.max(0, getNumber(value));
+        const dur = this.getDuration();
         const range = this.getLoopRange();
-        const start = Math.min(next, range.end);
-        const end = Math.max(start, range.end);
-        this.loopDraft = { start, end };
+        const maxStart = Math.max(0, range.end - 0.1);
+        const next = clamp(round1(value), 0, dur > 0 ? Math.min(dur, maxStart) : maxStart);
+        this.loopDraft = { start: next, end: range.end };
         this.syncLoop();
         return this.loopDraft;
     }
 
     setLoopEnd(value) {
-        const next = Math.max(0, getNumber(value));
+        const dur = this.getDuration();
         const range = this.getLoopRange();
-        const end = Math.max(range.start, next);
-        this.loopDraft = { start: range.start, end };
+        const minEnd = range.start + 0.1;
+        const raw = Math.max(minEnd, round1(value));
+        const next = dur > 0 ? clamp(raw, minEnd, Math.max(dur, minEnd)) : raw;
+        this.loopDraft = { start: range.start, end: next };
         this.syncLoop();
         return this.loopDraft;
     }
 
     shiftLoopStart(delta) {
-        const range = this.getLoopRange();
-        this.loopDraft = { start: Math.max(0, range.start + delta), end: range.end };
-        this.syncLoop();
-        return this.loopDraft;
+        return this.setLoopStart(this.getLoopRange().start + delta);
     }
 
     shiftLoopEnd(delta) {
-        const range = this.getLoopRange();
-        this.loopDraft = { start: range.start, end: Math.max(range.start, range.end + delta) };
-        this.syncLoop();
-        return this.loopDraft;
+        return this.setLoopEnd(this.getLoopRange().end + delta);
     }
 
     setLoopSegment(start, end, seek = false) {
-        const nextStart = Math.max(0, getNumber(start));
-        const nextEnd = Math.max(nextStart, getNumber(end));
+        const nextStart = Math.max(0, round1(start));
+        const nextEnd = Math.max(nextStart, round1(end));
         if (nextEnd <= nextStart) return false;
-
         this.art.setLoopSegment(nextStart, nextEnd, seek);
         this.loopDraft = { start: nextStart, end: nextEnd };
         this.syncLoop();
@@ -489,15 +672,15 @@ export default class Adjust extends Component {
     }
 
     previewLoop() {
-        const { start } = this.getLoopRange();
+        const { start, end } = this.getLoopRange();
+        this.setLoopSegment(start, end, false);
         return this.art.previewLoopSegment(start);
     }
 
     applyLoop() {
         const { start, end } = this.getLoopRange();
         if (!this.setLoopSegment(start, end, false)) return null;
-
-        const action = this.art.captureLoopSegment({
+        return this.art.captureLoopSegment({
             loopSegment: { start, end },
             currentTime: this.getCurrentTime(),
             timestampOffset: this.getTimestampOffset(),
@@ -505,8 +688,6 @@ export default class Adjust extends Component {
             media: this.art.currentMedia || null,
             seek: false,
         });
-
-        return action;
     }
 
     clearLoop() {
@@ -515,18 +696,10 @@ export default class Adjust extends Component {
         this.syncLoop();
     }
 
-    syncMode() {
-        if (!this.$root) return;
-        this.$timestamp.$root.style.display = this.mode === MODE.timestamp ? 'flex' : 'none';
-        this.$loop.$root.style.display = this.mode === MODE.loop ? 'flex' : 'none';
-    }
-
     sync() {
         if (!this.$root) return;
-        this.syncMedia();
-        this.syncMode();
+        this.setMode(this.mode, false);
         this.syncTimestamp();
         this.syncLoop();
-        this.resize();
     }
 }

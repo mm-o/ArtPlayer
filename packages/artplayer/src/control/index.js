@@ -62,6 +62,7 @@ export default class Control extends Component {
             if (
                 !(art.option.pinControls && !art.fullscreen) &&
                 !art.setting.show &&
+                !art.adjust?.show &&
                 !this.isHover &&
                 !art.isInput &&
                 art.playing &&

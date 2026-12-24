@@ -1,12 +1,21 @@
-import { append } from '../utils';
+import { append, getIcon } from '../utils';
+
+const svg = (body) =>
+    `<svg xmlns="http://www.w3.org/2000/svg" height="20" width="20" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round">${body}</svg>`;
 
 const icons = {
-    timestamp:
-        '<svg xmlns="http://www.w3.org/2000/svg" height="22" width="22" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round"><path d="M12 6v6l4 2"></path><circle cx="12" cy="12" r="9"></circle><path d="M19 16v6"></path><path d="M22 19h-6"></path></svg>',
-    loopSegment:
-        '<svg xmlns="http://www.w3.org/2000/svg" height="22" width="22" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round"><path d="m17 2 4 4-4 4"></path><path d="M3 11v-1a4 4 0 0 1 4-4h14"></path><path d="m7 22-4-4 4-4"></path><path d="M21 13v1a4 4 0 0 1-4 4H3"></path></svg>',
-    mediaNotes:
-        '<svg xmlns="http://www.w3.org/2000/svg" height="22" width="22" viewBox="0 0 24 24" style="fill:none;stroke:currentColor;stroke-width:2.15;stroke-linecap:round;stroke-linejoin:round"><path d="M8 2v4"></path><path d="M16 2v4"></path><path d="M21 15V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h8"></path><path d="M3 10h18"></path><path d="M8 14h4"></path><path d="M8 18h2"></path><path d="m16 19 2 2 4-4"></path></svg>',
+    // Lucide clock-plus: open circle around bottom-right plus
+    timestamp: svg(
+        '<path d="M12 6v6l3.644 1.822"></path><path d="M16 19h6"></path><path d="M19 16v6"></path><path d="M21.92 13.267a10 10 0 1 0-8.653 8.653"></path>',
+    ),
+    // Segment A-B loop: vertical start/end markers with loop arrows between
+    loopSegment: svg(
+        '<path d="M3 5v14"></path><path d="M21 5v14"></path><path d="m14 6 3 3-3 3"></path><path d="M7 9h10"></path><path d="m10 18-3-3 3-3"></path><path d="M17 15H7"></path>',
+    ),
+    // Lucide file-text
+    mediaNotes: svg(
+        '<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"></path><path d="M14 2v4a2 2 0 0 0 2 2h4"></path><path d="M10 9H8"></path><path d="M16 13H8"></path><path d="M16 17H8"></path>',
+    ),
 };
 
 export default function action(option) {
@@ -14,7 +23,12 @@ export default function action(option) {
         ...option,
         tooltip: option.tooltip,
         mounted: ($control) => {
-            append($control, icons[option.name]);
+            append($control, getIcon(option.name, icons[option.name]));
+            if (option.name === 'loopSegment') {
+                const syncActive = (segment) => $control.classList.toggle('art-control-active', Boolean(segment));
+                syncActive(art.loopSegment);
+                art.on('loopSegment:change', syncActive);
+            }
         },
         click(_, event) {
             const shifted = !!(event?.shiftKey || event?.getModifierState?.('Shift') || window.event?.shiftKey);

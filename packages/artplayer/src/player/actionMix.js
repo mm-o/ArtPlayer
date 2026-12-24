@@ -179,13 +179,11 @@ export default function actionMix(art) {
             if (!pendingLoopStart || time <= pendingLoopStart.start) {
                 pendingLoopStart = { start: time, end: null };
                 art.emit('loopSegment:change', pendingLoopStart);
-                art.pause();
                 art.notice.show = `${art.i18n.get('Loop Segment')}: ${secondToTime(time)} - ...`;
                 return pendingLoopStart;
             }
 
             art.setLoopSegment(pendingLoopStart.start, time);
-            art.pause();
             const action = art.emitAction('loopSegment', {
                 loopSegment: art.loopSegment,
             });
