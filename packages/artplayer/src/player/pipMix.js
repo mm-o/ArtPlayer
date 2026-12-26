@@ -58,6 +58,7 @@ function bindMediaSession(art) {
 
 function nativePip(art) {
     const {
+        i18n,
         template: { $video },
         proxy,
         notice,
@@ -72,6 +73,10 @@ function nativePip(art) {
         },
         set(value) {
             if (value) {
+                if (art.isEmbed) {
+                    notice.show = i18n.get('PIP Not Supported');
+                    return;
+                }
                 if (document.pictureInPictureElement === $video) return;
                 art.state = 'pip';
                 $video.requestPictureInPicture().catch((err) => {
@@ -93,7 +98,11 @@ function nativePip(art) {
 }
 
 function webkitPip(art) {
-    const { $video } = art.template;
+    const {
+        i18n,
+        notice,
+        template: { $video },
+    } = art;
 
     $video.webkitSetPresentationMode('inline');
     bindMediaSession(art);
@@ -104,6 +113,10 @@ function webkitPip(art) {
         },
         set(value) {
             if (value) {
+                if (art.isEmbed) {
+                    notice.show = i18n.get('PIP Not Supported');
+                    return;
+                }
                 art.state = 'pip';
                 $video.webkitSetPresentationMode('picture-in-picture');
                 art.emit('pip', true);

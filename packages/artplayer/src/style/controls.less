@@ -7,6 +7,7 @@
     align-items: center;
     justify-content: space-between;
     height: var(--art-control-height);
+    text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65), 0 0 4px rgba(0, 0, 0, 0.35);
 
     .art-topbar-left,
     .art-topbar-right,
@@ -54,6 +55,7 @@
             width: var(--art-control-icon-size);
             transform: scale(var(--art-control-icon-scale));
             transition: transform var(--art-transition-duration) ease;
+            filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.65));
 
             &:active {
                 transform: scale(calc(var(--art-control-icon-scale) * 0.8));

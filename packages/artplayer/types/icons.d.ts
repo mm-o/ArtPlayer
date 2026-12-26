@@ -8,6 +8,7 @@ export type Icons = {
     readonly volumeClose: HTMLDivElement;
     readonly screenshot: HTMLDivElement;
     readonly setting: HTMLDivElement;
+    readonly mini: HTMLDivElement;
     readonly pip: HTMLDivElement;
     readonly arrowLeft: HTMLDivElement;
     readonly arrowRight: HTMLDivElement;

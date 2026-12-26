@@ -41,13 +41,17 @@ export default class Hotkey {
 
         proxy(document, 'keydown', (event) => {
             if (this.art.isFocus) {
-                const tag = document.activeElement.tagName.toUpperCase();
-                const editable = document.activeElement.getAttribute('contenteditable');
+                const active = document.activeElement;
+                const tag = active?.tagName?.toUpperCase() || '';
+                const isEditable =
+                    tag === 'INPUT' ||
+                    tag === 'TEXTAREA' ||
+                    tag === 'SELECT' ||
+                    !!active?.isContentEditable;
+                const isButton = tag === 'BUTTON' || active?.getAttribute?.('role') === 'button';
                 if (
-                    tag !== 'INPUT' &&
-                    tag !== 'TEXTAREA' &&
-                    editable !== '' &&
-                    editable !== 'true' &&
+                    !isEditable &&
+                    !(isButton && (event.code === 'Space' || event.code === 'Enter')) &&
                     !event.altKey &&
                     !event.ctrlKey &&
                     !event.metaKey &&

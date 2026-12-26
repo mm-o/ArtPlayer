@@ -41,4 +41,5 @@ export type CssVar = {
     '--art-scrollbar-background': string;
     '--art-scrollbar-background-hover': string;
     '--art-mini-progress-height': string;
+    '--art-mini-z-index': number | string;
 };

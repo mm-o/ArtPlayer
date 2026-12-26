@@ -226,6 +226,7 @@ export default function embedMix(art) {
                 $embed.setAttribute('src', 'about:blank');
                 $embed.style.display = 'none';
             }
+            art.emit('embed:clear');
         },
         play() {
             if (activeMode !== 'webview') return Promise.resolve();

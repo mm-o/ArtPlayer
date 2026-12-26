@@ -90,6 +90,17 @@ export type Template = {
     readonly $mini: HTMLDivElement;
 };
 
+export type SubtitleSource = {
+    name: string;
+    select?: boolean;
+    load?: (art: any) => Promise<Subtitle[]> | Subtitle[];
+    browse?: {
+        roots: (art: any) => Promise<any[]> | any[];
+        children: (item: any, art: any) => Promise<any[]> | any[];
+        select: (items: any[], art: any) => Promise<Subtitle[]> | Subtitle[];
+    };
+};
+
 export type Subtitle = {
     /**
      * The subtitle url
@@ -107,11 +118,11 @@ export type Subtitle = {
     /** Preferred subtitle language. */
     defaultLang?: string;
 
-    /** Maximum number of simultaneous subtitle tracks. */
-    maxTracks?: number;
-
     /** Runtime subtitle display configuration. */
     config?: Record<string, any>;
+
+    /** External subtitle providers shown in the subtitle panel. */
+    sources?: SubtitleSource[];
 
     /**
      * The subtitle type
@@ -266,6 +277,7 @@ export type quality = {
 import {
     ArtplayerMedia,
     ArtplayerMediaAudioTrack,
+    ArtplayerDanmakuSource,
     ArtplayerMediaDanmakuItem,
     ArtplayerMediaSubtitleTrack,
     ArtplayerPlaylist,
@@ -351,16 +363,29 @@ export declare class Player {
     set quality(quality: quality[]);
     readonly qualities: quality[];
     get thumbnails(): Thumbnails;
-    set thumbnails(thumbnails: Thumbnails);
+    set thumbnails(thumbnails: Thumbnails | string);
     readonly currentMedia: ArtplayerMedia | null;
-    readonly subtitleTracks: ArtplayerMediaSubtitleTrack[];
-    readonly activeSubtitleTracks: ArtplayerMediaSubtitleTrack[];
-    readonly danmaku: ArtplayerMediaDanmakuItem[];
+    readonly isEmbed: boolean;
+    readonly embed: {
+        readonly mode: '' | 'webview' | 'iframe';
+        readonly url: string;
+        readonly currentTime: number;
+        readonly duration: number;
+        readonly playing: boolean;
+        load(url: string, mode?: 'webview' | 'iframe'): void;
+        clear(): void;
+        rememberTime(): void;
+    };
+    createSourceBrowser(option: Record<string, any>): Record<string, any>;
     readonly audioTracks: ArtplayerMediaAudioTrack[];
     readonly loopSegment: LoopSegment | null;
     readonly playlist: ArtplayerPlaylist & { items: ArtplayerMedia[] };
     readonly playlistIndex: number;
     readonly currentPlaylistItem: ArtplayerMedia | null;
+    get playMode(): '' | 'list' | 'single' | 'shuffle' | 'stop';
+    set playMode(value: '' | 'list' | 'single' | 'shuffle' | 'stop');
+    get pinControls(): boolean;
+    set pinControls(value: boolean);
     get playlistShow(): boolean;
     set playlistShow(value: boolean);
     getCurrentMedia(): ArtplayerMedia | null;
@@ -368,6 +393,14 @@ export declare class Player {
     updateQuality(quality?: quality[]): quality[];
     getSubtitleConfig(): Record<string, any>;
     setSubtitleConfig(config?: Record<string, any>): Record<string, any>;
+    getSubtitles(): ArtplayerMediaSubtitleTrack[];
+    getActiveSubtitles(): ArtplayerMediaSubtitleTrack[];
+    getSubtitleCues(): Array<{ time: number; endTime?: number; text: string }>;
+    getSubtitleSources(): import('./subtitle').SubtitleSource[];
+    setSubtitleSources(sources?: import('./subtitle').SubtitleSource[]): import('./subtitle').SubtitleSource[];
+    openSubtitleSource(source?: string | import('./subtitle').SubtitleSource): Promise<void> | void;
+    addSubtitles(tracks?: ArtplayerMediaSubtitleTrack[], select?: boolean): ArtplayerMediaSubtitleTrack[] | Promise<ArtplayerMediaSubtitleTrack[] | null>;
+    addSubtitleFiles(files?: File[]): ArtplayerMediaSubtitleTrack[] | Promise<ArtplayerMediaSubtitleTrack[] | null>;
     setSubtitles(tracks?: ArtplayerMediaSubtitleTrack[]): Promise<ArtplayerMediaSubtitleTrack[] | null>;
     selectSubtitleTracks(tracks?: ArtplayerMediaSubtitleTrack[]): Promise<ArtplayerMediaSubtitleTrack[] | null>;
     selectSubtitle(
@@ -375,6 +408,15 @@ export declare class Player {
         tracks?: ArtplayerMediaSubtitleTrack[],
     ): Promise<ArtplayerMediaSubtitleTrack[] | null>;
     getDanmaku(): ArtplayerMediaDanmakuItem[];
+    getDanmakuTracks(): import('./media').ArtplayerMediaDanmakuTrack[];
+    getActiveDanmakuTracks(): import('./media').ArtplayerMediaDanmakuTrack[];
+    getDanmakuSources(): ArtplayerDanmakuSource[];
+    setDanmakuSources(sources?: ArtplayerDanmakuSource[]): ArtplayerDanmakuSource[];
+    openDanmakuSource(source?: string | ArtplayerDanmakuSource): Promise<void> | void;
+    addDanmakuTracks(tracks?: import('./media').ArtplayerMediaDanmakuTrack[], select?: boolean): Promise<ArtplayerMediaDanmakuItem[]> | import('./media').ArtplayerMediaDanmakuTrack[];
+    addDanmakuFiles(files?: File[]): Promise<ArtplayerMediaDanmakuItem[]> | import('./media').ArtplayerMediaDanmakuTrack[];
+    setDanmakuTracks(tracks?: import('./media').ArtplayerMediaDanmakuTrack[]): Promise<ArtplayerMediaDanmakuItem[]>;
+    selectDanmakuTracks(tracks?: import('./media').ArtplayerMediaDanmakuTrack[]): Promise<ArtplayerMediaDanmakuItem[]>;
     setDanmaku(danmaku?: ArtplayerMediaDanmakuItem[]): Promise<ArtplayerMediaDanmakuItem[]>;
     addDanmaku(danmaku?: ArtplayerMediaDanmakuItem[]): Promise<ArtplayerMediaDanmakuItem[]>;
     emitDanmaku(danmaku: ArtplayerMediaDanmakuItem): Promise<ArtplayerMediaDanmakuItem[]>;
@@ -393,12 +435,14 @@ export declare class Player {
     playlistPlay(id?: string): Promise<ArtplayerMedia | null>;
     playlistNext(): Promise<ArtplayerMedia | null>;
     playlistPrev(): Promise<ArtplayerMedia | null>;
+    playlistShuffle(): Promise<ArtplayerMedia | null>;
     playlistGetItem(id: string): ArtplayerMedia | null;
     playlistGetNode(id: string): ArtplayerPlaylistNode | null;
     playlistExpandNode(id: string, expanded?: boolean): Promise<ArtplayerPlaylistNode | null>;
     playlistToggleNode(id: string): Promise<ArtplayerPlaylistNode | null>;
     togglePlaylistFavorite(id: string): Promise<boolean>;
     clearPlaylistHistory(): Promise<ArtplayerMedia[]>;
+    clearPlaylistFavorites(): Promise<ArtplayerMedia[]>;
     pause(): void;
     play(): Promise<void>;
     toggle(): void;
@@ -515,6 +559,11 @@ export type Option = {
     isLive?: boolean;
 
     /**
+     * Maximum volume multiplier
+     */
+    volumeMax?: number;
+
+    /**
      * Whether video muted
      */
     muted?: boolean;
@@ -540,6 +589,36 @@ export type Option = {
     loop?: boolean;
 
     /**
+     * Loop segment repeat count (0 = infinite)
+     */
+    loopCount?: number;
+
+    /**
+     * Pause playback after loop segment finishes
+     */
+    pauseAfterLoop?: boolean;
+
+    /**
+     * Auto skip opening seconds (0 = disabled)
+     */
+    skipOpening?: number;
+
+    /**
+     * Auto skip ending seconds (0 = disabled)
+     */
+    skipEnding?: number;
+
+    /**
+     * Native playlist play mode
+     */
+    playMode?: '' | 'list' | 'single' | 'shuffle' | 'stop';
+
+    /**
+     * Keep controls visible when not in fullscreen
+     */
+    pinControls?: boolean;
+
+    /**
      * Whether show video flip button
      */
     flip?: boolean;
@@ -548,6 +627,16 @@ export type Option = {
      * Whether show video playback rate button
      */
     playbackRate?: boolean;
+
+    /**
+     * Custom playback rate list
+     */
+    playbackRates?: number[];
+
+    /**
+     * Default playback rate
+     */
+    defaultPlaybackRate?: number;
 
     /**
      * Whether show video aspect ratio button
@@ -578,6 +667,11 @@ export type Option = {
      * Whether to enable player hotkey
      */
     hotkey?: boolean;
+
+    /**
+     * Whether show mini player button
+     */
+    mini?: boolean;
 
     /**
      * Whether show video pip button
@@ -775,7 +869,32 @@ export type ArtplayerMediaDanmakuItem = {
     text: string;
     mode?: number;
     color?: string;
+    fontSize?: number;
     [key: string]: any;
+};
+
+export type ArtplayerMediaDanmakuTrack = {
+    id?: string;
+    name?: string;
+    url?: string;
+    file?: File;
+    data?: string;
+    type?: string;
+    source?: string;
+    items?: ArtplayerMediaDanmakuItem[];
+    default?: boolean;
+    [key: string]: any;
+};
+
+export type ArtplayerDanmakuSource = {
+    name: string;
+    select?: boolean;
+    load?: (art: any) => Promise<ArtplayerMediaDanmakuTrack[]> | ArtplayerMediaDanmakuTrack[];
+    browse?: {
+        roots: (art: any) => Promise<any[]> | any[];
+        children: (item: any, art: any) => Promise<any[]> | any[];
+        select: (items: any[], art: any) => Promise<ArtplayerMediaDanmakuTrack[]> | ArtplayerMediaDanmakuTrack[];
+    };
 };
 
 export type ArtplayerMediaChapter = {
@@ -851,6 +970,7 @@ export type ArtplayerMedia = {
     qualityLoader?: () => Promise<quality[]>;
     subtitles?: ArtplayerMediaSubtitleTrack[];
     danmaku?: ArtplayerMediaDanmakuItem[];
+    danmakuTracks?: ArtplayerMediaDanmakuTrack[];
     chapters?: ArtplayerMediaChapter[] | string | null;
     thumbnails?: Thumbnails | string;
     annotations?: object | string;
@@ -871,6 +991,7 @@ export type Icons = {
     readonly volumeClose: HTMLDivElement;
     readonly screenshot: HTMLDivElement;
     readonly setting: HTMLDivElement;
+    readonly mini: HTMLDivElement;
     readonly pip: HTMLDivElement;
     readonly arrowLeft: HTMLDivElement;
     readonly arrowRight: HTMLDivElement;
@@ -889,6 +1010,7 @@ export type Icons = {
     readonly error: HTMLDivElement;
     readonly close: HTMLDivElement;
     readonly airplay: HTMLDivElement;
+    readonly subtitle: HTMLDivElement;
     readonly [key: string]: HTMLDivElement;
 };
 
@@ -935,6 +1057,7 @@ type I18nValue = {
     'Web Fullscreen': string;
     'Exit Web Fullscreen': string;
     'Mini Player': string;
+    'Exit Mini Player': string;
     'PIP Mode': string;
     'Exit PIP Mode': string;
     'PIP Not Supported': string;
@@ -994,9 +1117,11 @@ export type Events = {
     mask: [state: boolean];
     subtitle: [state: boolean];
     'subtitle:config': [config: Record<string, any>];
-    'danmaku:change': [danmaku: import('./media').ArtplayerMediaDanmakuItem[]];
+    'subtitle:change': [track: import('./media').ArtplayerMediaSubtitleTrack | null, tracks: import('./media').ArtplayerMediaSubtitleTrack[]];
+    'danmaku:change': [danmaku: import('./media').ArtplayerMediaDanmakuItem[], tracks: import('./media').ArtplayerMediaDanmakuTrack[]];
     'danmaku:add': [danmaku: import('./media').ArtplayerMediaDanmakuItem[]];
     'danmaku:config': [config: Record<string, any>];
+    'danmaku:sources': [sources: import('./media').ArtplayerDanmakuSource[]];
     contextmenu: [state: boolean];
     control: [state: boolean];
     setting: [state: boolean];
@@ -1080,6 +1205,7 @@ export type CssVar = {
     '--art-scrollbar-background': string;
     '--art-scrollbar-background-hover': string;
     '--art-mini-progress-height': string;
+    '--art-mini-z-index': number | string;
 };
 
 export type Config = {
@@ -1235,6 +1361,11 @@ export type ComponentOption = {
      * Whether to disable component
      */
     disable?: boolean;
+
+    /**
+     * Whether to show control by default when managed in toolbar controls
+     */
+    defaultPinned?: boolean;
 
     /**
      * Unique name for component
@@ -1446,7 +1577,18 @@ declare class Artplayer extends Player {
 
     readonly layers: Record<string, HTMLElement> & Component;
 
-    readonly controls: Record<string, HTMLElement> & Component;
+    readonly controls: Record<string, HTMLElement> & Component & {
+        addPinned(name: string, label: string, option: Record<string, any> | ((art: Artplayer) => Record<string, any>)): unknown;
+        removePinned(name: string): void;
+        isPinned(name: string): boolean;
+        setPinned(name: string, value: boolean): boolean;
+        pinOptions: Map<string, { click?: (_: unknown, event: MouseEvent) => void; [key: string]: any }>;
+    };
+
+    readonly adjust: {
+        open(mode: string): void;
+        close(): void;
+    };
 
     readonly contextmenu: Record<string, HTMLElement> & Component;
 

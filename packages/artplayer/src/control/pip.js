@@ -3,17 +3,17 @@ import { append, tooltip } from '../utils';
 export default function pip(option) {
     return (art) => ({
         ...option,
-        tooltip: art.i18n.get('PIP Mode'),
+        tooltip: art.i18n.get(art.pip ? 'Exit PIP Mode' : 'PIP Mode'),
         mounted: ($control) => {
             const { proxy, icons, i18n } = art;
 
             append($control, icons.pip);
 
             proxy($control, 'click', () => {
-                art.mini = !art.mini;
+                art.pip = !art.pip;
             });
 
-            art.on('mini', (value) => {
+            art.on('pip', (value) => {
                 tooltip($control, i18n.get(value ? 'Exit PIP Mode' : 'PIP Mode'));
             });
         },

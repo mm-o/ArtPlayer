@@ -24,7 +24,6 @@ const MINI_ICONS = {
     muted: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="22" y1="9" x2="16" y2="15"/><line x1="16" y1="9" x2="22" y2="15"/></svg>',
     playlist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>',
     locate: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/></svg>',
-    pip: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2"/><rect x="12" y="11" width="7" height="6" rx="1"/></svg>',
     minimize: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>',
     expand: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>',
     close: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>',
@@ -43,11 +42,10 @@ export default function miniMix(art) {
         template: { $player, $video },
     } = art;
 
-    let isDragging = false;
+    let dragState = null;
     let isSeeking = false;
     let resizeState = null;
-    let lastPageX = 0;
-    let lastPageY = 0;
+    let $miniMedia = null;
 
     function createBtn(className, label, icon, onClick, pos = 'top') {
         const $btn = createElement('button');
@@ -58,6 +56,7 @@ export default function miniMix(art) {
         proxy($btn, 'click', (event) => {
             event.preventDefault();
             event.stopPropagation();
+            $btn.blur();
             onClick(event);
         });
         return $btn;
@@ -128,26 +127,54 @@ export default function miniMix(art) {
 
     const getMediaNode = () => (art.isEmbed && art.template.$embed ? art.template.$embed : $video);
 
+    function restoreMediaNodes() {
+        const { $mini } = art.template;
+        const $embed = art.template.$embed;
+        if ($video.parentNode === $miniMedia || $video.parentNode === $mini) {
+            $player.prepend($video);
+        }
+        if ($embed && ($embed.parentNode === $miniMedia || $embed.parentNode === $mini)) {
+            $player.prepend($embed);
+        }
+    }
+
+    function syncMediaMount() {
+        const { $mini } = art.template;
+        if (!art.mini || !$mini || !$miniMedia) {
+            restoreMediaNodes();
+            return;
+        }
+        const $embed = art.template.$embed;
+        const $active = getMediaNode();
+        const $inactive = $active === $video ? $embed : $video;
+        if ($inactive && ($inactive.parentNode === $miniMedia || $inactive.parentNode === $mini)) {
+            $player.prepend($inactive);
+        }
+        if ($active && $active.parentNode !== $miniMedia) {
+            $miniMedia.prepend($active);
+        }
+        applyAdaptiveSize($mini);
+    }
+
     function hideMini() {
         const { $mini } = art.template;
         if ($mini && hasClass($player, 'art-mini')) {
             art.embed?.rememberTime?.();
             removeClass($player, 'art-mini');
             removeClass($mini, 'art-mini-playlist-open');
+            removeClass($mini, 'art-mini-hover');
             setStyle($mini, 'display', 'none');
-            $player.prepend(getMediaNode());
+            restoreMediaNodes();
             art.emit('mini', false);
         }
     }
 
     function createMini() {
         const { $mini } = art.template;
-        const $node = getMediaNode();
         art.embed?.rememberTime?.();
         if ($mini) {
-            $mini.prepend($node);
             setStyle($mini, 'display', 'flex');
-            applyAdaptiveSize($mini);
+            syncMediaMount();
             return $mini;
         }
 
@@ -155,18 +182,17 @@ export default function miniMix(art) {
         addClass($popup, 'art-mini-popup');
         append(document.body, $popup);
         art.template.$mini = $popup;
-        append($popup, $node);
+
+        $miniMedia = createElement('div');
+        addClass($miniMedia, 'art-mini-media');
+        append($popup, $miniMedia);
+        append($miniMedia, getMediaNode());
         applyAdaptiveSize($popup);
 
-        // 顶部栏：标题 + 系统画中画 / 收起 / 展开 / 关闭
+        // 顶部栏：标题 + 收起 / 展开 / 关闭
         const $header = append($popup, '<div class="art-mini-header"></div>');
         const $title = append($header, '<div class="art-mini-title"></div>');
         const $topActions = append($header, '<div class="art-mini-actions art-mini-top-actions"></div>');
-        if (document.pictureInPictureEnabled && !art.isEmbed) {
-            append($topActions, createBtn('art-mini-pip', i18n.get('PIP Mode') || '系统画中画', MINI_ICONS.pip, () => {
-                art.pip = !art.pip;
-            }, 'bottom-left'));
-        }
         append($topActions, createBtn('art-mini-minimize', i18n.get('Minimize') || '收起', MINI_ICONS.minimize, () => hideMini(), 'bottom-left'));
         append($topActions, createBtn('art-mini-expand', i18n.get('Expand') || '展开播放器', MINI_ICONS.expand, () => {
             hideMini();
@@ -275,7 +301,7 @@ export default function miniMix(art) {
                 event.stopPropagation();
                 const rect = getRect($popup);
                 resizeState = {
-                    dir, startX: event.pageX, startY: event.pageY,
+                    dir, startX: event.clientX, startY: event.clientY,
                     left: rect.left, top: rect.top, width: rect.width, height: rect.height, ratio: getVideoAspect(),
                 };
                 addClass($popup, 'art-mini-resizing');
@@ -341,7 +367,9 @@ export default function miniMix(art) {
         syncPlaylistBtn();
         syncProgress();
 
-        art.on('media:change', (m) => { syncTitle(m); syncAspect(); });
+        art.on('media:change', (m) => { syncTitle(m); if (art.mini) syncMediaMount(); });
+        art.on('embed:load', () => { if (art.mini) syncMediaMount(); });
+        art.on('embed:clear', () => { if (art.mini) syncMediaMount(); });
         art.on('playlist:item', (m) => { syncTitle(m); syncPlaylistBtn(); });
         art.on('playlist:change', syncPlaylistBtn);
         art.on('video:playing', syncPlayState);
@@ -355,20 +383,35 @@ export default function miniMix(art) {
         art.on('video:resize', syncAspect);
         art.on('video:seeked', syncProgress);
 
-        // 拖拽移动
+        // 悬停态与焦点管理（防止贴边滑出 Electron 窗口时 :hover 卡死）
+        proxy($popup, 'mouseenter', () => addClass($popup, 'art-mini-hover'));
+        proxy($popup, 'mousemove', () => {
+            if (!hasClass($popup, 'art-mini-hover')) addClass($popup, 'art-mini-hover');
+        });
+        proxy($popup, 'mouseleave', () => removeClass($popup, 'art-mini-hover'));
+        proxy(window, 'blur', () => removeClass($popup, 'art-mini-hover'));
+        proxy($popup, 'mousedown', () => {
+            art.isFocus = true;
+        }, true);
+
+        // 拖拽移动（实时限制在视口安全边界内）
         proxy($popup, 'mousedown', (event) => {
             if (event.button !== 0 || event.target?.closest?.('.art-mini-btn, .art-mini-progress, .art-mini-resize, .art-mini-playlist-panel')) return;
-            isDragging = true;
-            lastPageX = event.pageX;
-            lastPageY = event.pageY;
+            const rect = getRect($popup);
+            dragState = {
+                startX: event.clientX,
+                startY: event.clientY,
+                left: rect.left,
+                top: rect.top,
+            };
         });
 
         art.on('document:mousemove', (event) => {
             if (isSeeking) { seekByEvent(event); return; }
             if (resizeState) {
                 const { dir, startX, startY, left, top, width, height, ratio } = resizeState;
-                const dx = (dir.includes('w') ? -1 : 1) * (event.pageX - startX);
-                const dy = (dir.includes('n') ? -1 : 1) * (event.pageY - startY);
+                const dx = (dir.includes('w') ? -1 : 1) * (event.clientX - startX);
+                const dy = (dir.includes('n') ? -1 : 1) * (event.clientY - startY);
                 const delta = Math.abs(dx) >= Math.abs(dy * ratio) ? dx : dy * ratio;
                 const maxW = Math.max(MIN_MINI_WIDTH, Math.round(window.innerWidth * 0.75));
                 const maxH = Math.max(MIN_MINI_HEIGHT, Math.round(window.innerHeight * 0.78));
@@ -383,9 +426,13 @@ export default function miniMix(art) {
                 clampPosition($popup, nextLeft, nextTop);
                 return;
             }
-            if (isDragging) {
-                addClass($popup, 'art-mini-droging');
-                setStyle($popup, 'transform', `translate(${event.pageX - lastPageX}px, ${event.pageY - lastPageY}px)`);
+            if (dragState) {
+                addClass($popup, 'art-mini-dragging');
+                clampPosition(
+                    $popup,
+                    dragState.left + (event.clientX - dragState.startX),
+                    dragState.top + (event.clientY - dragState.startY),
+                );
             }
         });
 
@@ -401,11 +448,10 @@ export default function miniMix(art) {
                 storage.set('left', pos.left);
                 storage.set('top', pos.top);
             }
-            if (isDragging) {
-                isDragging = false;
-                removeClass($popup, 'art-mini-droging');
+            if (dragState) {
+                dragState = null;
+                removeClass($popup, 'art-mini-dragging');
                 const rect = getRect($popup);
-                setStyle($popup, 'transform', null);
                 const pos = clampPosition($popup, rect.left, rect.top);
                 storage.set('left', pos.left);
                 storage.set('top', pos.top);
@@ -420,6 +466,7 @@ export default function miniMix(art) {
             hideMini();
             art.template.$mini?.remove();
             art.template.$mini = null;
+            $miniMedia = null;
         });
 
         return $popup;
@@ -443,6 +490,7 @@ export default function miniMix(art) {
                 } else {
                     initMini();
                 }
+                art.isFocus = true;
                 art.emit('mini', true);
             } else {
                 hideMini();

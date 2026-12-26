@@ -1,6 +1,7 @@
 import Component from '../utils/component';
 import fullscreen from './fullscreen';
 import fullscreenWeb from './fullscreenWeb';
+import mini from './mini';
 import pip from './pip';
 import playAndPause from './playAndPause';
 import progress from './progress';
@@ -29,8 +30,9 @@ export default class Control extends Component {
         super(art);
 
         this.isHover = false;
+        this.isPlayerHover = false;
         this.name = 'control';
-        this.timer = Date.now();
+        this.hideTimer = null;
         this.pinState = art.storage.get('controlPins') || {};
         this.pinItems = [];
         this.pinOptions = new Map();
@@ -40,45 +42,41 @@ export default class Control extends Component {
 
         this.$controls = $controls;
 
+        const pinned = () => !!(art.option.pinControls && !art.fullscreen);
+        const canHide = () => {
+            if (pinned() || art.setting.show || art.adjust?.show || this.isHover) return false;
+            const el = document.activeElement;
+            if (art.isInput && (!el || !$player.contains(el) || !/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName) && !el.isContentEditable)) {
+                art.isInput = false;
+            }
+            return !art.isInput;
+        };
+        const clearHide = () => { clearTimeout(this.hideTimer); this.hideTimer = null; };
+        const armHide = () => {
+            clearHide();
+            if (!pinned()) this.hideTimer = setTimeout(() => { this.hideTimer = null; if (this.show && canHide()) this.show = false; }, constructor.CONTROL_HIDE_TIME);
+        };
+        const syncHide = () => { if (this.show) (!this.isPlayerHover && canHide()) ? (this.show = false) : armHide(); };
+
+        art.on('hover', (state) => {
+            this.isPlayerHover = !!state;
+            if (!state) { this.isHover = false; removeClass($player, 'art-hover'); clearHide(); if (canHide()) this.show = false; }
+            else if (!isMobile) { this.show ? (removeClass($player, 'art-hide-cursor'), armHide()) : (this.show = true); }
+        });
         art.on('mousemove', () => {
-            if (!isMobile) {
-                this.show = true;
-            }
+            if (isMobile) return;
+            this.isPlayerHover = true;
+            this.show ? (removeClass($player, 'art-hide-cursor'), addClass($player, 'art-hover'), armHide()) : (this.show = true);
         });
-
-        art.on('click', () => {
-            if (isMobile) {
-                this.toggle();
-            } else {
-                this.show = true;
-            }
-        });
-
+        art.on('click', () => { isMobile ? this.toggle() : this.show ? armHide() : (this.show = true); });
         art.on('document:mousemove', (event) => {
+            const prev = this.isHover;
             this.isHover = includeFromEvent(event, $bottom) || includeFromEvent(event, $topbar);
+            if (prev && !this.isHover && this.show) armHide();
         });
-
-        art.on('video:timeupdate', () => {
-            if (
-                !(art.option.pinControls && !art.fullscreen) &&
-                !art.setting.show &&
-                !art.adjust?.show &&
-                !this.isHover &&
-                !art.isInput &&
-                art.playing &&
-                this.show &&
-                Date.now() - this.timer >= constructor.CONTROL_HIDE_TIME
-            ) {
-                this.show = false;
-            }
-        });
-
-        art.on('fullscreen', (state) => {
-            if (!state && art.option.pinControls) {
-                this.show = true;
-                this.timer = Date.now();
-            }
-        });
+        art.on('setting', (s) => !s && syncHide());
+        art.on('adjust', (s) => !s && syncHide());
+        art.on('fullscreen', (s) => (!s && art.option.pinControls ? (clearHide(), (this.show = true)) : syncHide()));
 
         def(art, 'pinControls', {
             get: () => !!art.option.pinControls,
@@ -86,26 +84,20 @@ export default class Control extends Component {
                 const next = !!value;
                 if (art.option.pinControls === next) return;
                 art.option.pinControls = next;
-                if (next && !art.fullscreen) {
-                    this.show = true;
-                    this.timer = Date.now();
-                }
+                next && !art.fullscreen ? (clearHide(), (this.show = true)) : !next && syncHide();
                 art.emit('pinControls', next);
             },
         });
 
         art.on('control', (state) => {
-            if (state) {
-                removeClass($player, 'art-hide-cursor');
-                addClass($player, 'art-hover');
-                this.timer = Date.now();
-            } else {
-                addClass($player, 'art-hide-cursor');
-                removeClass($player, 'art-hover');
-            }
+            $player.classList.toggle('art-hide-cursor', !state && this.isPlayerHover);
+            $player.classList.toggle('art-hover', state && this.isPlayerHover);
+            state ? armHide() : clearHide();
         });
+        art.once('destroy', clearHide);
 
         this.init();
+        if (this.show) armHide();
     }
 
     init() {
@@ -243,7 +235,20 @@ export default class Control extends Component {
             );
         }
 
-        if (option.pip) {
+        if (option.mini && !isMobile) {
+            this.addPinned(
+                'mini',
+                'Mini Player',
+                mini({
+                    name: 'mini',
+                    position: 'right',
+                    index: 39,
+                    defaultPinned: true,
+                }),
+            );
+        }
+
+        if (option.pip && (document.pictureInPictureEnabled || this.art.template.$video?.webkitSupportsPresentationMode)) {
             this.addPinned(
                 'pip',
                 'PIP Mode',
@@ -251,6 +256,7 @@ export default class Control extends Component {
                     name: 'pip',
                     position: 'right',
                     index: 40,
+                    defaultPinned: true,
                 }),
             );
         }
@@ -298,7 +304,10 @@ export default class Control extends Component {
     }
 
     isPinned(name) {
-        return this.pinState[name] !== false;
+        if (Object.prototype.hasOwnProperty.call(this.pinState, name)) {
+            return this.pinState[name] !== false;
+        }
+        return this.pinOptions.get(name)?.defaultPinned !== false;
     }
 
     setPinned(name, value) {

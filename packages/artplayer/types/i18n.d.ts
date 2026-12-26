@@ -41,6 +41,7 @@ type I18nValue = {
     'Web Fullscreen': string;
     'Exit Web Fullscreen': string;
     'Mini Player': string;
+    'Exit Mini Player': string;
     'PIP Mode': string;
     'Exit PIP Mode': string;
     'PIP Not Supported': string;

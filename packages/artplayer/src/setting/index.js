@@ -20,32 +20,47 @@ import {
 function toolbarControls(art) {
     const { controls, i18n, icons, constructor } = art;
     const selector = [];
-    const sync = () => selector.splice(0, selector.length, ...controls.pinItems.map((item) => {
-        const pinned = controls.isPinned(item.name);
-        return {
-            name: `pin-${item.name}`,
-            html: item.html,
-            tooltip: i18n.get(pinned ? 'Pinned' : 'Hidden'),
-            icon: icons.config,
-            switch: pinned,
-            onSwitch(target) {
-                const next = controls.setPinned(item.name, !target.switch);
-                target.tooltip = i18n.get(next ? 'Pinned' : 'Hidden');
-                return next;
-            },
-        };
-    }));
-    sync();
-
-    return {
+    const getSummary = () =>
+        `${controls.pinItems.filter((item) => controls.isPinned(item.name)).length}/${controls.pinItems.length}`;
+    const settingItem = {
         width: constructor.SETTING_ITEM_WIDTH,
         name: 'toolbarControls',
         html: i18n.get('Toolbar Buttons'),
-        tooltip: `${selector.filter((item) => item.switch).length}/${selector.length}`,
+        tooltip: getSummary(),
         icon: icons.config,
         selector,
-        sync,
     };
+    const sync = () => {
+        const nextItems = controls.pinItems.map((item) => {
+            const pinned = controls.isPinned(item.name);
+            const existing = selector.find((child) => child.name === `pin-${item.name}`);
+            if (existing) {
+                existing.html = item.html;
+                existing.switch = pinned;
+                existing.tooltip = i18n.get(pinned ? 'Pinned' : 'Hidden');
+                return existing;
+            }
+            return {
+                name: `pin-${item.name}`,
+                html: item.html,
+                tooltip: i18n.get(pinned ? 'Pinned' : 'Hidden'),
+                icon: icons.config,
+                switch: pinned,
+                onSwitch(target) {
+                    const next = controls.setPinned(item.name, !target.switch);
+                    target.tooltip = i18n.get(next ? 'Pinned' : 'Hidden');
+                    settingItem.tooltip = getSummary();
+                    return next;
+                },
+            };
+        });
+        selector.splice(0, selector.length, ...nextItems);
+        settingItem.tooltip = getSummary();
+    };
+    settingItem.sync = sync;
+    sync();
+
+    return settingItem;
 }
 
 function playModeSetting(art) {

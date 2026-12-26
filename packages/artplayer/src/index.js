@@ -152,6 +152,7 @@ export default class Artplayer extends Emitter {
             playlist: false,
             setting: false,
             hotkey: true,
+            mini: false,
             pip: false,
             mutex: true,
             backdrop: true,

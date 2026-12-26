@@ -13,6 +13,7 @@ import arrowRight from 'bundle-text:./arrow-right.svg';
 import playbackRate from 'bundle-text:./playback-rate.svg';
 import aspectRatio from 'bundle-text:./aspect-ratio.svg';
 import config from 'bundle-text:./config.svg';
+import mini from 'bundle-text:./mini.svg';
 import pip from 'bundle-text:./pip.svg';
 import lock from 'bundle-text:./lock.svg';
 import unlock from 'bundle-text:./unlock.svg';
@@ -40,6 +41,7 @@ export default class Icons {
             volumeClose,
             screenshot,
             setting,
+            mini,
             pip,
             arrowLeft,
             arrowRight,

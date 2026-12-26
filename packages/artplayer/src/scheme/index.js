@@ -17,6 +17,7 @@ function validElement(value, type, paths) {
 export const ComponentOption = {
     html: validElement,
     disable: `?${b}`,
+    defaultPinned: `?${b}`,
     name: `?${s}`,
     index: `?${n}`,
     style: `?${o}`,
@@ -65,6 +66,7 @@ export default {
     playlist: `${b}|${o}`,
     setting: b,
     hotkey: b,
+    mini: b,
     pip: b,
     mutex: b,
     backdrop: b,

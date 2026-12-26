@@ -1,5 +1,11 @@
 import { includeFromEvent, isMobile } from '../utils';
 
+function isEditableElement(el) {
+    if (!el || el.nodeType !== 1) return false;
+    const tag = el.tagName?.toUpperCase();
+    return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || !!el.isContentEditable;
+}
+
 export default function clickInit(art, events) {
     const {
         constructor,
@@ -7,8 +13,9 @@ export default function clickInit(art, events) {
     } = art;
 
     events.proxy(document, ['click', 'contextmenu'], (event) => {
-        if (includeFromEvent(event, $player)) {
-            art.isInput = event.target.tagName === 'INPUT';
+        const inMini = art.template.$mini && includeFromEvent(event, art.template.$mini);
+        if (includeFromEvent(event, $player) || inMini) {
+            art.isInput = isEditableElement(event.target);
             art.isFocus = true;
             art.emit('focus', event);
         } else {
@@ -16,6 +23,15 @@ export default function clickInit(art, events) {
             art.isFocus = false;
             art.emit('blur', event);
         }
+    });
+
+    events.proxy($player, 'focusin', (event) => {
+        art.isInput = isEditableElement(event.target);
+    });
+
+    events.proxy($player, 'focusout', (event) => {
+        const next = event.relatedTarget;
+        art.isInput = !!(next && $player.contains(next) && isEditableElement(next));
     });
 
     let clickTimes = [];

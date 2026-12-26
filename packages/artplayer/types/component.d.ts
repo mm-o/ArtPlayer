@@ -71,6 +71,11 @@ export type ComponentOption = {
     disable?: boolean;
 
     /**
+     * Whether to show control by default when managed in toolbar controls
+     */
+    defaultPinned?: boolean;
+
+    /**
      * Unique name for component
      */
     name?: string;

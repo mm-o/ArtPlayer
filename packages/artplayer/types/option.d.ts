@@ -208,6 +208,11 @@ export type Option = {
     hotkey?: boolean;
 
     /**
+     * Whether show mini player button
+     */
+    mini?: boolean;
+
+    /**
      * Whether show video pip button
      */
     pip?: boolean;
